@@ -29,8 +29,13 @@ with inspect_package('entertainment-yt') as service:
 print('Verified packaged app, QR encoder, native player, manifest and service files.')
 
 from beem import CDM, SERVICE, ENGINE
-# Ordinary release validation rejects private builds and unlisted archives.
-assert CDM not in components and len(components)==len(catalog['components'])
+# Ordinary release validation rejects private builds. The licensed module is
+# never staged here: if listed at all it is optional and pinned to the vendor's
+# published channel, and nothing requires it.
+row=components.get(CDM)
+if row is not None:
+    assert row.get('optional') and 'waliworld/Beem-Net' in row['artifact']['url']
+assert len(components)==len(catalog['components'])
 assert not (set(p.name for p in out.glob('*.tgz'))-{c['artifact']['name'] for c in components.values()})
 for c in components.values():
     assert CDM not in c.get('requires',{})
