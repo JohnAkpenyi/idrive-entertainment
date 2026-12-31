@@ -6,14 +6,15 @@ const Browser=require('./browser_client'),Dial=require('./browser_controller'),A
 const shutdown=require('./browser_shutdown'),Connection=require('./connection');
 const URL=require('url').URL, zlib=require('zlib');
 const playbackStatus=require('./playback');
+const sessions=require('./sessions');
 const services=[
  ['Movies','movie','#090a0d'],
  ['TV Shows','tv','#090a0d'],
  ['Sports','sports','#090a0d'],
- ['Wi-Fi','wifi','#090a0d'],
- ['YouTube','https://m.youtube.com/','#23242b',['youtube.com','www.youtube.com','m.youtube.com','consent.youtube.com','accounts.google.com','accounts.youtube.com','consent.google.com']],
+ ['Crunchyroll','https://www.crunchyroll.com/','#362014',['www.crunchyroll.com','crunchyroll.com','sso.crunchyroll.com']],
+ ['YouTube','https://m.youtube.com/','#23242b',['youtube.com','www.youtube.com','m.youtube.com','consent.youtube.com','accounts.google.com','accounts.youtube.com','consent.google.com','myaccount.google.com']],
  ['Netflix','https://www.netflix.com/gb/','#201118',['netflix.com','www.netflix.com']],
- ['Prime Video','https://www.primevideo.com/','#0b375e',['www.primevideo.com','primevideo.com','www.amazon.com','www.amazon.co.uk']],
+ ['Prime Video','https://www.primevideo.com/','#0b375e',['www.primevideo.com','primevideo.com','www.amazon.com','www.amazon.co.uk','amazon.co.uk','amazon.com']],
  ['Disney+','https://www.disneyplus.com/en-gb','#073944',['www.disneyplus.com','disneyplus.com','login.disney.com','my.disney.com','auth.disney.com']]
 ];
 mgu.run({async start(ctx){
@@ -26,6 +27,7 @@ mgu.run({async start(ctx){
     watching=active;lastProgress=0;playBefore=active?Date.now()+15000:0;
  });
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
+ let wifiReturn=3;
  let playback='',probeTimer=null,probeId=0;
  let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
  let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
@@ -86,7 +88,6 @@ mgu.run({async start(ctx){
     which=i;
     if(!gate.check().allowed)return;
     const item=services[i],key=item[1]==='sports'?'sports':'cinema';
-    if(item[1]==='wifi'){openNetwork();return}
     if(!item[3]&&!vault.configured(key)){mode('access');return}
     if(!ready){note('Check the Browser runtime in the Store');return}
     if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
@@ -98,10 +99,16 @@ mgu.run({async start(ctx){
         localURL=remote?'':url;
         await browser.setLocale('en-GB');await browser.request('contentBlocking',{enabled:true});
         if(seq!==session||!gate.check().allowed)return;
-        await browser.start(url,{restore:false});if(session===seq)queueProbe()
+        const active=()=>session===seq&&screen==='web'&&gate.check().allowed;
+        const warning=remote?await sessions.prepare(browser,active):'';
+        if(!active())return;
+        // "restore" controls previously open tabs. The runtime restores the
+        // encrypted browser profile independently before the selected URL.
+        await browser.start(url,{restore:false});
+        if(active()){if(warning)note(warning);queueProbe()}
     }catch(e){if(session===seq){home();note('Could not open this service. Check Wi-Fi.')}}
  }
- function needsDRM(){return screen==='web'&&remote&&['Netflix','Prime Video','Disney+'].includes(services[which][0])}
+ function needsDRM(){return screen==='web'&&remote&&['Netflix','Prime Video','Disney+','Crunchyroll'].includes(services[which][0])}
  function queueProbe(manual){
     if(!needsDRM())return;
     clearTimeout(probeTimer);
@@ -121,6 +128,10 @@ mgu.run({async start(ctx){
     try{const u=new URL(url);allowed=remote?(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&services[which][3].includes(u.hostname)):u.origin+u.pathname===localURL}catch(e){}
     if(!allowed){home();note('Outside link blocked')}
  }
+ browser.on('privacy',state=>{
+    const warning=sessions.status(state);
+    if(warning&&gate.check().allowed)note(warning)
+ });
  browser.on('ready',()=>{ready=true;lastRefresh=0});
  browser.on('fault',()=>{if(screen==='web'){home();note('Playback unavailable')}});
  browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
@@ -169,6 +180,11 @@ mgu.run({async start(ctx){
         if(a==='press')return press();
         if(a==='rotate')return focus(d);
         if(toolbar&&a==='down'){toolbar=false;index=0;return}
+        if(screen==='apps'&&!keyboard){
+            if(index===services.length){index=wifiReturn;focus(0);return}
+            if(index<4&&a==='up'){wifiReturn=index;index=services.length;focus(0);return}
+            if(a==='down'&&index>=4)return;
+        }
         const next=drive.move(targets,index,a);
         if(next===index&&a==='left'&&!keyboard&&screen!=='apps')return back();
         index=next;focus(0);return
@@ -240,7 +256,12 @@ mgu.run({async start(ctx){
        button(x,y,w,h,'',()=>launch(i),'app'+i,'#090a0d');
        c.image(800+i,x,y,w,h)
     });
-    text(net.pending?'Connecting…':net.internet?'Online':net.internet===false?'Offline':'',1535,65,22,net.internet?'#82e2c6':'#acb1bb','right')
+    text(net.pending?'Connecting…':net.internet?'Online':net.internet===false?'Offline':'',1333,62,22,net.internet?'#82e2c6':'#acb1bb','right');
+    button(1360,22,176,60,'',()=>{which=services.length;openNetwork()},'wifi','#17283e');
+    const blue='#9bd2ff';
+    for(const r of [10,17,24])c.arc(1402,63,r-3,r,-48,48,blue,{round:true});
+    c.circle(1402,63,3,blue);
+    text('Wi-Fi',1438,61,25,'#d9eeff')
  }
  function wifi(){
     header('Wi-Fi');
@@ -311,7 +332,9 @@ mgu.run({async start(ctx){
        if(needsDRM()){
            const missing=playback.indexOf('unavailable')!==-1;
            text(services[which][0],343,44,22);
-           button(607,7,548,52,missing?'Protected playback unavailable':playback?'Check playback support':'Checking playback…',()=>queueProbe(true),'capabilities',missing?'#543519':'#20242c');
+           const anime=services[which][0]==='Crunchyroll';
+           if(anime)button(514,7,133,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
+           button(anime?662:607,7,anime?493:548,52,missing?'Protected playback unavailable':playback?'Check playback support':'Checking playback…',()=>queueProbe(true),'capabilities',missing?'#543519':'#20242c');
        }else text(services[which][0],800,44,23,null,'center');
        button(1190,7,184,52,'Keyboard',()=>{masked=true;typeField('web')},'keyboard');
        button(1390,7,186,52,'Full screen',()=>browser.mediaAction('fullscreen'),'full')

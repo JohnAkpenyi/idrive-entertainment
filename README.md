@@ -1,6 +1,6 @@
 # Entertainment for iDrive 7
 
-An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, Sports and Wi-Fi. The second row opens YouTube, Netflix, Prime Video and Disney+. Tilt the dial up or down to move within a column. Select Wi-Fi to change the active network.
+An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, Sports and Crunchyroll. The second row opens YouTube, Crunchyroll, Netflix, Prime Video and Disney+. Tilt the dial up or down to move within a column. Tilt up from the first row to reach **Wi-Fi** in the header. Press to change networks or tilt down to return to the grid.
 
 **One Browser slot.** The runtime expects the registered `mgu_browser` application. This edition uses that identity. Avoid installing a competing Browser source or replacing an existing Browser installation without first checking its data and version. The Store may show the same version as already installed.
 
@@ -13,9 +13,15 @@ An experimental, parked-only edition of [MGU Browser](https://github.com/pllanai
 
 ## Streaming compatibility
 
-The iDrive browser checks protected video support when Netflix, Prime Video or Disney+ opens. The toolbar shows the result and lets you check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
+The iDrive browser checks protected video support when Crunchyroll, Netflix, Prime Video or Disney+ opens. The toolbar shows the result and lets you check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
 
-For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Netflix, Prime Video and Disney+.
+For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Crunchyroll, Netflix, Prime Video and Disney+.
+
+## Remembering sign-ins
+
+Before opening a streaming site the launcher checks the protected browser profile and enables session storage if it was off. The runtime saves site data on this head unit, including session cookies. It opens the selected service without requesting old tabs. This preference applies to the whole MGU Browser profile. The launcher leaves the cache preference alone and never requests saved passwords. A warning appears if session storage is unavailable.
+
+Sign in on the device once and choose **Stay signed in** when offered. For Crunchyroll, the toolbar includes a direct **Sign in** button. Verification prompts, account policy and expiry can require another login. Mac and car sign-ins are separate. Anyone who uses the same browser profile may have access to signed-in accounts. Sign out within each service before handing over the car.
 
 ## Releases
 
@@ -63,6 +69,6 @@ The player asks for a 960-pixel-wide browser view. This can help an adaptive pla
 
 ## Launcher artwork
 
-The eight launcher tiles use local artwork. Movies, TV Shows, Sports and Wi-Fi have matching custom icons. The four branded tiles use the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.
+The eight launcher tiles use local artwork. Movies, TV Shows, Sports and the Wi-Fi shortcut have matching custom icons. The five branded tiles use the [Crunchyroll wordmark](https://www.crunchyroll.com/login), the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.
 
 The launcher includes pre-rendered tiles for the iDrive renderer. If you change Menu.html.txt, regenerate marks.js using `node tools/tiles.cjs` with the playwright-core package and Chrome available. This step is unnecessary for a standard build.

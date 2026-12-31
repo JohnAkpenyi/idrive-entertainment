@@ -2,7 +2,7 @@
   "id": "mgu_browser",
   "title": "Entertainment",
   "description": "Entertainment edition of MGU Browser for parked iDrive 7 systems",
-  "version": "0.16.4",
+  "version": "0.16.5",
   "vendor": "custom",
   "loggingId": "OA9B",
   "maxDiskUsage": 268435456,

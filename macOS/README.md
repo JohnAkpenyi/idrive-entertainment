@@ -4,7 +4,7 @@ Open **Entertainment.app** on an Apple silicon Mac running macOS 14 or later. Ch
 
 This build runs on a Mac. It has no connection to a vehicle.
 
-Choose **Wi-Fi** to open the macOS network chooser. The launcher uses two equal rows of four tiles, with two columns on narrow windows.
+Choose **Wi-Fi** in the top right to open the macOS network chooser. The launcher uses two equal rows of four tiles, with two columns on narrow windows.
 
 ## On-screen input
 
@@ -46,7 +46,7 @@ Sports and the movie and TV players block new windows, downloads, external navig
 
 ## Sign-ins
 
-Netflix, Prime Video and Disney+ open their official sites in Safari on the Mac. Safari manages these sessions, account controls and cookies. Return to Entertainment to select another tile. The built-in data clearing option does not clear Safari. YouTube uses its own persistent WebKit storage.
+Crunchyroll, Netflix, Prime Video and Disney+ open their official sites in Safari on the Mac. Safari manages these sessions, account controls and cookies. Use the same regular Safari profile on each visit. Website verification or expired sessions can require a new login. Return to Entertainment to select another tile. The built-in data clearing option does not clear Safari. YouTube uses its own persistent WebKit storage.
 
 If Google declines the embedded sign-in, open YouTube and choose **Entertainment → Use Chrome for YouTube sign-in**. This opens a separate app-style window with a dedicated Chrome profile. After that, the tile opens this window until you choose **Open YouTube inside Entertainment**. Sign out inside Chrome to clear that session. **Clear current app data** clears only the current internal app’s WebKit storage and, for Movies and TV Shows, their shared library.
 
@@ -61,7 +61,7 @@ With the Apple developer tools installed, run these commands from this directory
 ../Entertainment.app/Contents/MacOS/Entertainment --check
 ```
 
-The offline check saves MenuPreview.png in the working directory and exercises the eight tiles. The optional --check-sites test uses temporary storage and visits the service landing pages. Use ./build.sh --provision to enter both credentials at hidden prompts. Launch the executable with --check-access and --check-catalogue separately to confirm that each credential unlocks.
+The offline check saves MenuPreview.png in the working directory and exercises the eight tiles and the Wi-Fi shortcut. The optional --check-sites test uses temporary storage and visits the service landing pages. Use ./build.sh --provision to enter both credentials at hidden prompts. Launch the executable with --check-access and --check-catalogue separately to confirm that each credential unlocks.
 
 Menu.html contains the launcher. Cinema.html and Cinema.swift implement the shared library and player. Sports.html, Sports.swift and StartMatch.js implement match selection and playback. InputPanel.js handles on-screen typing and selection. SportsGuard.js, PlayerOverlays.js and the navigation rules in main.swift protect the embedded views.
 
@@ -73,4 +73,4 @@ In embedded players that expose a compatible hls.js instance with a suitable low
 
 ## Launcher artwork
 
-The eight launcher tiles use local artwork. Movies, TV Shows, Sports and Wi-Fi have matching custom icons. The four branded tiles use the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.
+The eight launcher tiles use local artwork. Movies, TV Shows, Sports and the Wi-Fi shortcut have matching custom icons. The five branded tiles use the [Crunchyroll wordmark](https://www.crunchyroll.com/login), the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.

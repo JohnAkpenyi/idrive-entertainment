@@ -20,11 +20,12 @@ let catalog = [
     Service("movie","Movies","",[]),
     Service("tv","TV Shows","",[]),
     Service("sports","Sports","",[]),
-    Service("wifi","Wi-Fi","",[]),
+    Service("crunchyroll","Crunchyroll","https://www.crunchyroll.com/",["crunchyroll.com","www.crunchyroll.com","sso.crunchyroll.com"]),
     Service("youtube","YouTube","https://m.youtube.com/",["www.youtube.com","youtube.com","m.youtube.com","consent.youtube.com","accounts.google.com","accounts.youtube.com","consent.google.com","myaccount.google.com"]),
     Service("netflix","Netflix","https://www.netflix.com/gb/",["www.netflix.com","netflix.com"]),
     Service("prime","Prime Video","https://www.primevideo.com/",["www.primevideo.com","primevideo.com","www.amazon.co.uk","www.amazon.com","amazon.co.uk","amazon.com"]),
-    Service("disney","Disney+","https://www.disneyplus.com/en-gb",["www.disneyplus.com","disneyplus.com","login.disney.com","auth.disney.com","my.disney.com"])
+    Service("disney","Disney+","https://www.disneyplus.com/en-gb",["www.disneyplus.com","disneyplus.com","login.disney.com","auth.disney.com","my.disney.com"]),
+    Service("wifi","Wi-Fi","",[])
 ]
 let testing = CommandLine.arguments.contains("--check")
 let live = CommandLine.arguments.contains("--check-sites")
@@ -48,7 +49,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         let name = ["movie","tv"].contains(id) ? "cinema" : id
         if let value=savedStores[name]{return value}
         // Keep storage IDs stable across changes to the tile order.
-        let suffix = ["cinema":1,"youtube":2,"prime":3,"netflix":4,"disney":6][name]!
+        let suffix = ["cinema":1,"youtube":2,"prime":3,"netflix":4,"disney":6,"crunchyroll":7][name]!
         let data=WKWebsiteDataStore(forIdentifier:UUID(uuidString:"29e8de12-e18d-4698-856e-75342fb8810"+String(suffix))!)
         savedStores[name]=data
         return data
@@ -265,7 +266,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
             if let settings=NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.apple.systempreferences"){NSWorkspace.shared.open(settings)}
             return
         }
-        if !checking,["netflix","prime","disney"].contains(service.id),
+        if !checking,["netflix","prime","disney","crunchyroll"].contains(service.id),
            let url=URL(string:service.start),service.permits(url),
            let safari=NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.apple.Safari"){
             NSWorkspace.shared.open([url],withApplicationAt:safari,configuration:NSWorkspace.OpenConfiguration()){_,error in
