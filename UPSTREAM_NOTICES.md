@@ -70,3 +70,5 @@ notices beside its atlases. These are not BMW fonts; MIT does not replace UFL.
 ## Optional native playback service
 
 The separate Entertainment YouTube service is derived from JustAnotherPU's RideTube, GPL-3.0-or-later. See [native source and changes](native/README.md), [licence](native/LICENSE) and [attributions](native/THIRD_PARTY_LICENSES). The renderer-facing client is independently implemented for the Entertainment launcher.
+
+The native YouTube sign-in screen uses the MIT-licensed [QR encoder from idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps/blob/0a5f8bb27199cd17b13198de098e7e539512096f/kit/runtime/qr.js). See LICENSE.kit.

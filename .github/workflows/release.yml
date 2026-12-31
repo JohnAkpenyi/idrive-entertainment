@@ -19,6 +19,7 @@ jobs:
         run: |
           python3 tools/build.py --github "$GITHUB_REPOSITORY" --out dist
           node --test test/*.test.js
+          python3 tools/verify_release.py dist
       - name: Publish release assets and then the catalogue
         env:
           GH_TOKEN: ${{ github.token }}

@@ -86,3 +86,11 @@ test('native video surface attaches once per inode, draws and drops on exit',()=
     ino++;s.sync();s.drop();s.drop();
     assert.deepEqual(frames.map(b=>b.readUInt32LE()),[13,14,13,14])
 });
+test('phone sign-in actually renders a QR matrix and readable device code',()=>{
+    const labels=[];let cells=0;
+    const render=require(dir+'native_youtube_ui');
+    render({view:'login',verification:'https://www.google.com/device',code:'TEST DEMO'},
+        {roundRect(){cells++}},520,()=>{},s=>labels.push(s));
+    assert.ok(cells>150);assert.ok(labels.includes('TEST DEMO'));
+    assert.ok(labels.some(text=>text.includes('google.com/device')))
+});

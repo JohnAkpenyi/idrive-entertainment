@@ -3,7 +3,7 @@ const short=(s,n)=>String(s||'').length>n?String(s).slice(0,n-1)+'…':String(s|
 const clock=ms=>Math.floor(ms/60000)+':'+('0'+(Math.floor(ms/1000)%60)).slice(-2);
 let qr;
 function loginCode(c,url){
-    if(!qr||qr.url!==url){qr=require('./kit/qr').encode(Buffer.from(url),{ecl:'M'});qr.url=url}
+    if(!qr||qr.url!==url){qr=require('./native_qr').encode(Buffer.from(url),{ecl:'M'});qr.url=url}
     const size=8*(qr.size+8);
     c.roundRect(290,118,size,size,12,'#ffffff');
     for(let y=0;y<qr.size;y++)for(let x=0;x<qr.size;x++)
