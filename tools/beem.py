@@ -72,7 +72,11 @@ def prepare(catalog, out, usb, base, licensed=False):
         (out/name).write_bytes(archive)
         rows[CDM]['artifact']['url'] = name
     else:
-        catalog['components'].remove(rows[CDM])
+        # Keep vendor bytes out of the build and release assets. The component
+        # stays listed as an optional tool, pinned to the vendor's published
+        # channel, so an owner can opt in with one Store install. Nothing
+        # installs it automatically.
+        rows[CDM]['optional']=True
         for row in (service, app):
             row['requires'].pop(CDM)
         data = optional_service(data)

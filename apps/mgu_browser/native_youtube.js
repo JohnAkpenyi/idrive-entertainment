@@ -24,7 +24,7 @@ class NativeYouTube {
         try{socket=this.socket=this.connect()}catch(_){return this.fallback()}
         const active=()=>this.socket===socket;
         socket.setEncoding('utf8');
-        socket.on('connect',()=>{if(active())this.send('hello',{app:'2.1.2',lang:'en',region:'GB'})});
+        socket.on('connect',()=>{if(active())this.send('hello',{app:'2.1.3',lang:'en',region:'GB'})});
         socket.on('data',part=>{
             if(!active())return;
             if(!this.ui.allowed())return this.close();

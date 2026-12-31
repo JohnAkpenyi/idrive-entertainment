@@ -17,7 +17,7 @@ Select **Netflix**, return to Apps and open **Wi-Fi → Playback check**. This r
 
 ## USB and licensing
 
-The car gets Widevine automatically through a private USB catalogue built with `build.py --licensed-cdm`: it pins Beem-Net's published `beem-net-cdm` archive and keeps the required-dependency chain intact, so the Store installs "Beem-Net protected playback" together with Entertainment. GitHub builds stay CDM-free by design.
+The Store can install Widevine two ways. A private USB catalogue built with `--licensed-cdm` includes Beem-Net's `beem-net-cdm` archive as a required dependency, so one update installs it automatically. GitHub builds never stage the vendor module: they list `beem-net-cdm` as an optional tool pinned by digest to Beem-Net's published Releases, so you opt in with one Store install. The module always downloads from that source, never from this repository.
 
 
 The USB ZIP contains an `mgu-repo` directory at its root. The standard catalogue includes the app, browser service, engine and optional YouTube packages. The car also needs compatible shared Store dependencies and a supported SDK donor. **Standalone Beem-Net and Entertainment use the same Browser slot.** Check the installed source, data and version before replacing anything. This preview has only been tested on a Mac.

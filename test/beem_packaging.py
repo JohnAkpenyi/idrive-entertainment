@@ -40,7 +40,11 @@ class CatalogTest(unittest.TestCase):
         app = beem.prepare(self.catalog,self.out,self.usb,'')
         self.assertFalse((self.out/self.component.name).exists())
         self.assertNotIn(beem.CDM,app['requires'])
-        self.assertNotIn(beem.CDM,[r['id'] for r in self.catalog['components']])
+        # The component stays listed as an optional, vendor-pinned tool.
+        row=self.rows[beem.CDM]
+        self.assertIn(beem.CDM,[r['id'] for r in self.catalog['components']])
+        self.assertTrue(row.get('optional'))
+        self.assertEqual(row['artifact']['url'],'https://github.com/waliworld/Beem-Net/releases/download/catalog/'+'beem-net-cdm@1.0.0.tgz')
         service=self.rows[beem.SERVICE]
         with tarfile.open(self.out/service['artifact']['name']) as package:
             self.assertEqual(json.load(package.extractfile('component.json'))['requires'],service['requires'])

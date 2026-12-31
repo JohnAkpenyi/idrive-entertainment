@@ -58,7 +58,8 @@
       "artifact": {
         "name": "beem-net-cdm@1.0.0.tgz",
         "size": 17345717,
-        "sha256": "b86e54c38f4d61de74ac96e90933c2d8e3f4963d401fff72fc43e67dcc1278d4"
+        "sha256": "b86e54c38f4d61de74ac96e90933c2d8e3f4963d401fff72fc43e67dcc1278d4",
+        "url": "https://github.com/waliworld/Beem-Net/releases/download/catalog/beem-net-cdm@1.0.0.tgz"
       },
       "requires": {
         "mgu-deploy": "0.7.17"
