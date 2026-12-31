@@ -6,7 +6,7 @@ An experimental, parked-only edition of [MGU Browser](https://github.com/pllanai
 
 ## Add this repository in the car
 
-1. In MGU Store, open **Sources → Add source**. Enter `JohnAkpenyi/idrive-entertainment`. For this private source, first grant MGU Store read access under **Settings → Accounts**.
+1. In MGU Store, open **Sources → Add source**. Enter `JohnAkpenyi/idrive-entertainment`. This public source works without a GitHub account or token.
 2. Choose **Releases** and check for updates. Keep the official Store source enabled for shared tools.
 3. Open **Store → Entertainment** and review the dependencies. Install only on a compatible ID7 unit with a supported local SDK donor. Follow any **Restart pending** prompt while parked.
 4. In Park at zero speed, wait for the launcher. Select **Sports**, **Movies** or **TV Shows** for the first-use pop-up. This source contains no credentials. Use only services you are entitled to access.
@@ -29,7 +29,7 @@ Sign in on the device once and choose **Stay signed in** when offered. For Crunc
 
 ## Releases
 
-The workflow builds a credential-free Store package from main and updates the catalog release. Increment the version in apps/mgu_browser/app.json for every update. Private sources need access to release assets. The tools come from the pinned upstream Browser releases.
+The workflow builds a credential-free Store package from main and updates the catalog release. Increment the version in apps/mgu_browser/app.json for every update. The tools come from the pinned upstream Browser releases.
 
 ## Phone and controls
 
