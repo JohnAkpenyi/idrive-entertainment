@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://football77.org; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Sports</title>
+<style>
+*{box-sizing:border-box}
+:root{font:clamp(14px,1.4vw,24px) -apple-system,Helvetica,sans-serif;color-scheme:dark;color:#f7fbff;--mint:#61ffd1;--muted:#a5bace}
+body{margin:0;height:100vh;background:radial-gradient(ellipse at 95% -10%,#09484270,transparent 58%),linear-gradient(130deg,#0d1d2c,#070c14 80%);user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit;border:0;border-radius:.7em;background:#1c3041;padding:.62em 1em}
+button{cursor:pointer;font-weight:550}
+button:hover,button:focus,input:focus{outline:2px solid var(--mint);outline-offset:2px;background:#1e4147}
+button:active{transform:scale(.985)}
+h1,h2,p{margin:0}
+h1{font-size:1.85em;letter-spacing:-.04em;font-weight:610}
+#app{height:100%;display:flex;flex-direction:column}
+header,.side,.info,.status,.score,.team,.source{display:flex;align-items:center}
+header{padding:1.25em 3.3vw;justify-content:space-between;gap:.9em}
+.side,.info{gap:.9em}
+.side{min-width:0}
+small,.dim{color:var(--muted)}
+.status{gap:.48em;color:var(--mint);font-weight:640;font-size:.84em;letter-spacing:.055em;white-space:nowrap}
+.status:before{content:"";height:.54em;width:.54em;background:currentColor;border-radius:50%;box-shadow:0 0 .7em #61ffd180}
+.list{padding:5px 3.3vw 1.3em;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1em;overflow:auto;align-content:start;scroll-padding:12px}
+.match{padding:1.03em 1.2em 1.1em;text-align:left;background:linear-gradient(108deg,#1d3044,#122131);border:1px solid #ffffff12;box-shadow:0 .3em .75em #0002;border-radius:1em}
+.match:hover,.match:focus{background:linear-gradient(115deg,#144449,#102731)}
+.info{justify-content:space-between;font-size:.93em;font-weight:450;margin-bottom:.8em}
+.team{margin-top:.42em;gap:.62em;font-size:1.17em}
+.code{position:relative;display:grid;place-items:center;background:#ffffff0a;border-radius:.36em;padding:.42em 0;min-width:3.5em;letter-spacing:.03em;color:#d1e1ee;font-size:.62em;font-weight:740;border-left:3px solid var(--stripe)}
+.team .score{margin-left:auto;font-size:1.14em;font-weight:660;font-variant-numeric:tabular-nums}
+.center{margin:auto;width:min(85vw,31em);display:grid;gap:1.05em;justify-items:start;padding:1.5em}
+.center p{line-height:1.48;color:var(--muted)}
+input{width:100%;background:#09121b;border:1px solid #3a586d}
+.green,button[aria-pressed=true]{color:#0b2524;background:var(--mint)}
+.player{padding:.62em 1em;background:#101e2b;font-size:.94em}
+.player strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:570}
+.source{gap:.5em}
+.source button{padding:.55em .86em}
+.screen{position:relative;flex:1;background:#000;display:grid;place-items:center;min-height:0}
+iframe{display:block;position:absolute;inset:0;height:100%;width:100%;border:0}
+button:disabled{opacity:.55;cursor:default}
+@media(max-width:820px){.list{gap:.8em}.match{padding:.85em}.info{font-size:.84em}.team{font-size:1.06em}.player{font-size:.86em}}
+@media (min-aspect-ratio: 19/10){
+ header:not(.player){padding:.8em 3.3vw}
+ .list{gap:2.2vh 1em;padding-bottom:2vh}
+ .match{padding:1.3vh 1em;display:grid;align-content:center;min-height:18.8vh}
+ .team{font-size:clamp(14px,3.5vh,1.17em);margin-top:.42vh}
+ .info{margin-bottom:.6vh;font-size:.85em}
+ .code{padding:.25em 0}
+}
+.match:hover:not(:focus){background:#1c3743;outline:1px solid #3a6780}
+#sportsGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.8vh 1vw;padding:5px 3.3vw 3vh;overflow:auto;scroll-padding:8px}
+.sport{min-height:23vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;background:linear-gradient(120deg,#1b3348,#122131);padding:.55em .2em}
+.sport span{font-size:clamp(20px,6.1vh,44px)}
+.sport small{font-size:.76em}
+.sport:disabled{opacity:1;color:#b0c0cc;background:#15222f}
+.sport:disabled span{filter:grayscale(.7);opacity:.75}
+.sport:disabled small{color:#98aaba}
+.sport:disabled:hover{outline:none}
+.sport:not(:disabled) small{color:var(--mint)}
+.source{max-width:52%;overflow:auto;padding:4px;flex-shrink:0;white-space:nowrap}
+.eventTitle{font-size:1.16em;font-weight:590;display:block;padding:.4em 0}
+@media(max-width:890px){#sportsGrid{grid-template-columns:repeat(4,minmax(0,1fr))}h1{font-size:1.55em}.side{gap:.62em}}
+
+body{background:#090a0d}
+header,header:not(.player){padding:0 3.35vw;height:4.35em;flex-shrink:0}
+h1{font-size:1.36em;letter-spacing:-.035em}
+button{border-radius:2em;background:#1b1d22}
+button:focus:not(:focus-visible){outline:none}
+button:hover,button:focus-visible{background:#272b32}
+.match,.sport{background:#16181d;border:none;border-radius:.95em;box-shadow:none}
+.match:hover,.match:focus,.match:hover:not(:focus){background:#202329}
+.match:focus-visible,.sport:focus-visible,button:focus-visible{outline-color:white}
+.sport:disabled{background:#121317}
+#sportsGrid{padding-top:1.1em}
+.sport span{filter:grayscale(.28)}
+.sport small{display:none}
+.sport:disabled small{display:block;color:#838792}
+.info{font-size:.84em}
+.status{font-size:.88em;text-transform:none;letter-spacing:0}
+.side button:first-child{background:none;padding-left:0}
+header.player{position:absolute;top:0;left:0;right:0;z-index:5;height:auto;justify-content:space-between;padding:.9em 2vw 2.6em;background:linear-gradient(#000c,transparent);pointer-events:none;transition:opacity .28s}
+.player .side{max-width:76%;min-width:0}
+.player .side button:first-child,.player select{pointer-events:auto;padding:.62em .98em;border-radius:2em;border:0;color:white;font:inherit;font-weight:540;background:#19191db0;backdrop-filter:blur(14px);cursor:pointer}
+.player strong{font-weight:540;text-shadow:0 1px 5px #000}
+.player.hide{opacity:0}
+.player.hide .side button,.player.hide select{pointer-events:none}
+#hot{position:absolute;z-index:4;top:0;left:0;width:100%;height:1.45em;cursor:pointer}
+.screen{height:100vh}
+#app:has(.screen){background:black}
+</style>
+<main id="app"></main>
+<script>
+'use strict';
+const app=document.getElementById('app');
+const symbols={'football':'⚽','american-football':'🏈','aussie-rules':'🏉',badminton:'🏸',baseball:'⚾',basketball:'🏀',boxing:'🥊',cricket:'🏏',cycling:'🚴',handball:'🤾',hockey:'🏒',motorsport:'🏎️',rugby:'🏉',tennis:'🎾',volleyball:'🏐'};
+let sports=[],sport=null,openGrid=false;
+let state='start',games=[],selected=0,request=0,timer;
+function el(tag,text,cls){
+ const e=document.createElement(tag);
+ if(cls)e.className=cls;
+ if(text!=null)e.textContent=text;
+ return e;
+}
+function btn(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
+function send(op,params={}){window.webkit.messageHandlers.sports.postMessage({op,request:++request,...params})}
+function clear(next){clearTimeout(timer);request++;state=next;app.replaceChildren()}
+function center(title,copy){
+ const box=el('section',null,'center');if(!app.querySelector('header'))box.append(btn('‹ Apps',()=>send('home')));box.append(el('h1',title),el('p',copy));app.append(box);return box;
+}
+function catalogue(grid=false){
+ clear('checking');openGrid=grid;center('Sports','Loading sports…');
+ send('catalogue',{force:grid})
+}
+function showSports(){
+ clear('sports');
+ const h=el('header'),right=el('div',null,'side');
+ right.append(btn('Refresh access',()=>catalogue(true)));
+ const left=el('div',null,'side');left.append(btn('‹ Apps',()=>send('home')),el('h1','Sports'));h.append(left,right);app.append(h);
+ const grid=el('section');grid.id='sportsGrid';app.append(grid);
+ for(const option of sports){
+   const b=btn(null,()=>{sport=option;games=[];selected=0;refresh()},'sport');
+   b.disabled=!option.allowed;
+   b.append(el('span',symbols[option.id]||'🏆'),el('strong',option.name),el('small',option.allowed?'View events':'Locked'));
+   grid.append(b)
+ }
+ (grid.children[sports.indexOf(sport)]?.disabled?null:grid.children[sports.indexOf(sport)])?.focus();
+ if(!grid.contains(document.activeElement))grid.querySelector('button:enabled')?.focus()
+}
+function refresh(force=false){
+ if(!sport){catalogue();return}
+ clear('loading');center(sport.name,'Finding live events…');
+ send('list',{sport:sport.id,force});
+}
+function handle(id,data){
+ if(id!==request)return;
+
+ if(data.sports){
+   sports=data.sports;
+   sport=sports.find(s=>s.allowed&&s.id===sport?.id)||sports.find(s=>s.allowed);
+   if(openGrid||sports.filter(s=>s.allowed).length>1)showSports();else refresh();
+   return
+ }
+ if(data.error){
+   const retryPlan=state==='checking';const back=state==='player';clear(back?'sourceError':'error');
+   const box=center(back?'Stream unavailable':'Couldn’t load matches',data.error);
+   const retry=btn(back?'Choose another match':'Try again',()=>back?showList():retryPlan?catalogue(openGrid):refresh(),'green');
+   box.append(retry);if(sports.length)box.append(btn('All sports',showSports));retry.focus();return
+ }
+ if(data.matches){
+   
+   const last=games[selected]?.id;
+   games=data.matches;selected=Math.max(0,games.findIndex(m=>m.id===last));showList()
+ }else if(data.sources){play(data.sources,data.active)}
+}
+function showList(){
+ clear('list');
+ const header=el('header'),left=el('div',null,'side'),right=el('div',null,'side');
+ left.append(btn('‹ Apps',()=>send('home')),btn('All sports',showSports),el('h1',sport.name),el('span',games.length+' LIVE','status'));
+ right.append(btn('Refresh',()=>refresh(true)));
+ header.append(left,right);app.append(header);
+ if(!games.length){
+
+   center('No live events','There are no live '+sport.name.toLowerCase()+' streams available right now.').append(btn('All sports',showSports,'green'));left.querySelector('button').focus()
+ }else{
+   const list=el('section',null,'list');app.append(list);
+   games.forEach((m,i)=>{
+     const card=btn('',()=>{selected=i;watch()},'match');
+     const meta=el('div',null,'info');
+     meta.append(el('span',m.league,'dim'),el('span',m.phase||'Live','status'));card.append(meta);
+     if(!m.teams.length)card.append(el('strong',m.title,'eventTitle'));
+     for(const t of m.teams){
+       const row=el('div',null,'team'),abbr=el('span',t.code,'code');
+       abbr.style.setProperty('--stripe',/^#[0-9a-f]{6}$/i.test(t.color)?t.color:'#78dfff');
+       row.append(abbr,el('span',t.name),el('span',t.score??'–','score'));card.append(row);
+     }
+     card.onfocus=()=>{selected=i};list.append(card)
+   });
+   list.children[selected].focus();
+ }
+ // Refresh explicitly. An idle list never polls over a phone hotspot.
+}
+function watch(source=''){
+ clear('player');
+ const head=el('header',null,'player'),left=el('div',null,'side');
+ left.append(btn('‹ Back',showList),el('strong',games[selected].title));
+ head.append(left,el('div',null,'source'));app.append(head,el('section','Opening player…','screen'));
+ send('detail',{id:games[selected].id,source});
+}
+function play(sources,active=0){
+ const holder=document.querySelector('.source');
+ const screen=document.querySelector('.screen');
+ const select=el('select');
+ sources.forEach((src,i)=>select.add(new Option('Stream '+(i+1),src.id)));
+ select.value=sources[active].id;select.setAttribute('aria-label','Stream');
+ select.onchange=()=>watch(select.value);
+ if(sources.length>1)holder.append(select);
+ const head=app.querySelector('header');
+ const hot=el('div');hot.id='hot';
+ const reveal=()=>{
+   head.classList.remove('hide');clearTimeout(timer);
+   timer=setTimeout(()=>{if(!head.matches(':hover,:focus-within'))head.classList.add('hide')},3000)
+ };
+ hot.onmouseenter=reveal;hot.onclick=reveal;head.onmouseleave=reveal;select.onblur=reveal;
+ app.append(hot);reveal();
+ const frame=el('iframe');frame.title='Live match';frame.allow='autoplay; fullscreen';frame.allowFullscreen=true;
+ frame.src=sources[active].url;screen.replaceChildren(frame);
+}
+function back(){if(['player','sourceError'].includes(state))showList();else if(state==='list'||state==='loading')showSports();else send('home')}
+function reload(){if(state==='player')watch(document.querySelector('.source select')?.value||'');else if(state==='sports'||state==='checking'||state==='error')catalogue(true);else refresh(true)}
+window.onkeydown=e=>{
+ if(state==='sports'){
+   const grid=document.getElementById('sportsGrid'),tiles=Array.from(grid.children);
+   const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+   const shift={ArrowDown:cols,ArrowUp:-cols,ArrowLeft:-1,ArrowRight:1}[e.key];
+   if(shift){
+     e.preventDefault();let i=tiles.indexOf(document.activeElement)+shift;
+     while(tiles[i]?.disabled)i+=shift;
+     tiles[i]?.focus();
+   }
+   return
+ }
+ if(state!=='list'||!games.length)return;
+ const delta={ArrowDown:2,ArrowUp:-2,ArrowLeft:-1,ArrowRight:1}[e.key];
+ if(delta){e.preventDefault();selected=Math.max(0,Math.min(games.length-1,selected+delta));document.querySelectorAll('.match')[selected].focus()}
+};
+function start(){catalogue()}
+</script>
+</html>

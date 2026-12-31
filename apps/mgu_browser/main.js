@@ -1,0 +1,352 @@
+'use strict';
+// Entertainment edition of MGU Browser, using its registered frontend protocol.
+const bridge=require('./native_image_bridge');bridge.install();
+const mgu=require('./kit/mgu'),record=require('./kit/record'),drive=require('./drive');
+const Browser=require('./browser_client'),Dial=require('./browser_controller'),Audio=require('./browser_vehicle_audio');
+const shutdown=require('./browser_shutdown'),Connection=require('./connection');
+const URL=require('url').URL, zlib=require('zlib');
+const playbackStatus=require('./playback');
+const services=[
+ ['Movies','movie','#090a0d'],
+ ['TV Shows','tv','#090a0d'],
+ ['Sports','sports','#090a0d'],
+ ['Wi-Fi','wifi','#090a0d'],
+ ['YouTube','https://m.youtube.com/','#23242b',['youtube.com','www.youtube.com','m.youtube.com','consent.youtube.com','accounts.google.com','accounts.youtube.com','consent.google.com']],
+ ['Netflix','https://www.netflix.com/gb/','#201118',['netflix.com','www.netflix.com']],
+ ['Prime Video','https://www.primevideo.com/','#0b375e',['www.primevideo.com','primevideo.com','www.amazon.com','www.amazon.co.uk']],
+ ['Disney+','https://www.disneyplus.com/en-gb','#073944',['www.disneyplus.com','disneyplus.com','login.disney.com','my.disney.com','auth.disney.com']]
+];
+mgu.run({async start(ctx){
+ const ui=ctx.ui, display=ctx.display;
+ require('./browser_layout')(display);
+ const monitor=drive.monitor(ctx),gate=monitor.gate,browser=new Browser({gate}),net=new Connection(browser);
+ const vault=require('./access')(ctx.dataDir);
+ let playBefore=0,watching=false,resizeAfter=0,lastProgress=0;
+ const library=require('./library')(ctx.dataDir,vault,()=>gate.check().allowed,home,active=>{
+    watching=active;lastProgress=0;playBefore=active?Date.now()+15000:0;
+ });
+ require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
+ let playback='',probeTimer=null,probeId=0;
+ let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
+ let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
+ let media={},mediaFocus=1,showUntil=0,toolbar=false,scrollPoint=null,area=null,audible=false,canBack=false;
+ const audio=new Audio({signals:ctx.signals,visible:()=>gate.check().allowed&&screen==='web',
+    requestFocus:async()=>{if(!gate.check().allowed||screen!=='web')throw Error('audio-not-visible')},
+    start:()=>browser.request('audioRoute',{enabled:true}),
+    stop:()=>browser.child&&gate.check().allowed?browser.request('audioRoute',{enabled:false}):Promise.resolve()});
+ function note(s){toast=s;until=Date.now()+3700}
+ function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
+ function mode(name,i){screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
+ function release(){audible=false;return audio.release().catch(()=>{})}
+ function reset(){
+    clearTimeout(probeTimer);probeId++;playback='';
+    ++session;watching=false;playBefore=0;library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
+    editing=false;mode('apps',which);dial.reset()
+ }
+ function home(){
+    const running=screen==='web'||browser.child;
+    reset();if(running)safe(()=>browser.stop('Closed'))
+ }
+ function back(){
+    if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
+    if(screen==='web'){
+        if(media.fullscreen)return safe(()=>browser.mediaAction('exit'));
+        if(!remote&&library.send('back'))return;
+        if(remote&&canBack)return safe(()=>browser.back());
+        home()
+    }else if(screen==='scan')mode('wifi');
+    else if(screen==='apps')safe(()=>ui.close('MAIN'));
+    else mode('apps',which)
+ }
+ function typeField(kind,value){
+    keyboard=kind;caps=kind==='code';symbols=false;index=0;targets=[];draft=value||''
+ }
+ async function submit(){
+    const purpose=keyboard,str=draft;draft='';keyboard=null;index=0;targets=[];
+    if(purpose==='web'){if(str)await browser.text(str);await browser.key('Enter');return}
+    if(purpose==='ssid'){
+        if(!Connection.validSSID(str)){typeField('ssid',str);note('Enter a valid Wi-Fi name');return}
+        ssid=str;typeField('password');return
+    }
+    if(purpose==='password'){
+        if(!/^[ -~]{8,63}$/.test(str)){typeField('password');note('Use 8–63 printable characters');return}
+        mode('wifi',1);await net.run('connect',ssid,str);lastRefresh=Date.now();return
+    }
+    if(purpose==='code'?!vault.unlock(str):!vault.set(purpose,str)){note('Check the code and try again');return}
+    library.clear();note('Saved on this head unit');mode('apps',which)
+ }
+ function openNetwork(){
+    mode('wifi',1);if(ready&&!net.busy)safe(()=>net.refresh(false))
+ }
+ async function scan(){
+    if(net.busy)return;
+    if(await net.run('scan')&&screen==='wifi'&&gate.check().allowed){offset=0;mode('scan',net.list.length?1:0)}
+ }
+ async function launch(i){
+    which=i;
+    if(!gate.check().allowed)return;
+    const item=services[i],key=item[1]==='sports'?'sports':'cinema';
+    if(item[1]==='wifi'){openNetwork();return}
+    if(!item[3]&&!vault.configured(key)){mode('access');return}
+    if(!ready){note('Check the Browser runtime in the Store');return}
+    if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
+    const seq=++session;
+    mode('web');remote=!!item[3];frame=null;media={};viewport='';canBack=false;
+    try{
+        const url=remote?item[1]:await library.open(item[1]);
+        if(seq!==session||!gate.check().allowed)return;
+        localURL=remote?'':url;
+        await browser.setLocale('en-GB');await browser.request('contentBlocking',{enabled:true});
+        if(seq!==session||!gate.check().allowed)return;
+        await browser.start(url,{restore:false});if(session===seq)queueProbe()
+    }catch(e){if(session===seq){home();note('Could not open this service. Check Wi-Fi.')}}
+ }
+ function needsDRM(){return screen==='web'&&remote&&['Netflix','Prime Video','Disney+'].includes(services[which][0])}
+ function queueProbe(manual){
+    if(!needsDRM())return;
+    clearTimeout(probeTimer);
+    const id=++probeId;
+    probeTimer=setTimeout(async()=>{
+       if(id!==probeId||!needsDRM()||!gate.check().allowed)return;
+       let caps=null;
+       try{caps=await browser.request('mediaCapabilities')}catch(e){}
+       if(id!==probeId||!needsDRM()||!gate.check().allowed)return;
+       playback=playbackStatus(caps);
+       if(manual||playback.indexOf('unavailable')!==-1)note(playback);
+    },manual?0:1800)
+ }
+ function checkURL(url){
+    if(screen!=='web'||!url||url==='about:blank')return;
+    let allowed=false;
+    try{const u=new URL(url);allowed=remote?(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&services[which][3].includes(u.hostname)):u.origin+u.pathname===localURL}catch(e){}
+    if(!allowed){home();note('Outside link blocked')}
+ }
+ browser.on('ready',()=>{ready=true;lastRefresh=0});
+ browser.on('fault',()=>{if(screen==='web'){home();note('Playback unavailable')}});
+ browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
+ browser.on('network',s=>{if(!net.pending&&s&&typeof s.https==='boolean')net.internet=s.https});
+ browser.on('navigation',url=>{checkURL(url);if(!playback)queueProbe()});
+ browser.on('navigationState',s=>{canBack=!!s.canBack;checkURL(s.url)});
+ browser.on('tabSelected',t=>{if(t.popup){safe(()=>browser.closeTab(t.id));return}checkURL(t.url)});
+ browser.on('dialog',d=>{if(d&&d.id)safe(()=>browser.request('dialogReply',{dialogId:d.id,accept:false}))});
+ browser.on('frame',f=>{if(screen==='web'&&gate.check().allowed){frame=f;record.setImage(700,f.width,f.height,f.rgba);bridge.markDirty(700,f.dirty)}});
+ let editing=false;
+ browser.on('input',info=>{
+    if(screen==='web'&&info.editable&&!editing&&!keyboard){typeField('web');masked=!!info.password}
+    editing=!!info.editable;
+ });
+ let masked=false;
+ browser.on('media',s=>{
+    if(screen!=='web')return;
+    if(!!media.fullscreen!==!!s.fullscreen){viewport='';showUntil=Date.now()+3100;mediaFocus=1}
+    const pausedNow=s.paused&&!media.paused;
+    media=s;
+    if(!remote&&playBefore&&s.playerMode&&gate.check().allowed){
+        if(s.playing||Date.now()>playBefore)playBefore=0;
+        else if(s.paused===true){
+            playBefore=0;browser.mediaAction('play').catch(()=>{});
+        }
+    }
+    if(!remote&&watching&&services[which][1]!=='sports'&&Number.isFinite(s.currentTime)&&Number.isFinite(s.duration)&&s.duration>0&&
+        (s.ended||pausedNow||Date.now()-lastProgress>=4000)){
+        lastProgress=Date.now();
+        library.send({type:'progress',t:s.currentTime,d:s.duration,ended:!!s.ended,paused:!!s.paused});
+    }
+    if(s.audible===true&&!audible&&gate.check().allowed){
+        audible=true;audio.acquire().catch(()=>note('Audio busy or unavailable'))
+    }else if(s.audible===false&&audible)release()
+ });
+ function focus(d){
+    if(!targets.length)return;
+    index=(index+d%targets.length+targets.length)%targets.length;
+    display.focusKey='tgt:'+targets[index].key
+ }
+ function press(){const t=targets[index];if(t)safe(t.run)}
+ const actions=['back','toggle','forward','mute','exit'];
+ function control(a,d){
+    if(!gate.check().allowed)return;
+    if(screen!=='web'||keyboard||toolbar){
+        if(a==='press')return press();
+        if(a==='rotate')return focus(d);
+        if(toolbar&&a==='down'){toolbar=false;index=0;return}
+        const next=drive.move(targets,index,a);
+        if(next===index&&a==='left'&&!keyboard&&screen!=='apps')return back();
+        index=next;focus(0);return
+    }
+    if(media.fullscreen){
+        showUntil=Date.now()+3000;
+        if(a==='rotate')mediaFocus=(mediaFocus+d%5+5)%5;
+        if(a==='press')safe(()=>browser.mediaAction(actions[mediaFocus]));
+        if(a==='left'||a==='right')safe(()=>browser.mediaAction(a==='left'?'back':'forward'));
+        if(a==='down')safe(()=>browser.mediaAction('exit'));
+        return
+    }
+    if(a==='left')return back();
+    if(a==='right'){toolbar=true;index=0;browser.cancelController();return}
+    if(!remote&&library.send(a==='rotate'?d:a))return;
+    safe(()=>a==='rotate'?browser.focusPage(d):a==='press'?browser.pressPage():browser.scroll(a==='up'?-220:220))
+ }
+ const dial=new Dial({focus:d=>control('rotate',d),press:()=>control('press'),toolbar:()=>control('left'),keyboard:()=>control('right'),scroll:d=>control(d<0?'up':'down')});
+ function feed(v){if(!gate.check().allowed){dial.reset();return false}dial.feed(v);return true}
+ ctx.controller.onInput(feed);bridge.setControllerHandler(feed);
+ const oldTouch=display._touch.bind(display);
+ display._touch=function(phase,x,y){
+    if(!gate.check().allowed)return;
+    if(screen==='web'&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
+        const size=browser.viewport||frame,px=x*size.width/area.w,py=(y-area.y)*size.height/area.h;
+        if(phase===1){scrollPoint={x:px,y:py,moved:false};toolbar=false}
+        else if(phase===2&&scrollPoint){
+            const dx=scrollPoint.x-px,dy=scrollPoint.y-py;
+            if(scrollPoint.moved||Math.abs(dx)+Math.abs(dy)>10){
+                scrollPoint={x:px,y:py,moved:true};safe(()=>browser.scroll(dy,{x:px,y:py,deltaX:dx}))
+            }
+        }else if(phase===3&&scrollPoint){
+            if(!scrollPoint.moved)safe(()=>browser.tap(px,py));scrollPoint=null;
+            if(media.fullscreen)showUntil=Date.now()+3000
+        }
+        return
+    }
+    return oldTouch(phase,x,y)
+ };
+ for(const id of ['BTN_OPEN','BTN_BACK','BTN_STOP'])ctx.hideButton(id);
+ ui.onClick('BTN_OPEN',home);ui.onClick('BTN_BACK',back);ui.onClick('BTN_STOP',()=>{home();ui.close('MAIN')});
+ function tick(){
+    const ok=monitor.tick();
+    if(!ok&&overall){reset();draft='';net.list=[];ssid='';toast='';editing=false}
+    overall=ok;
+    if(ok&&ready&&screen!=='web'&&!keyboard&&!net.busy&&Date.now()-lastRefresh>(net.pending?2500:screen==='wifi'?8000:25000)){
+       lastRefresh=Date.now();safe(()=>net.refresh(false))
+    }
+ }
+ ui.onVisible(tick);if(ui.onFocus)ui.onFocus(tick);setInterval(tick,150);tick();
+ shutdown.register(()=>{library.close();return release().then(()=>browser.stop('Closed'))});
+ process.once('exit',()=>browser.destroy());
+ let c,bottom;
+ function text(label,x,y,size,colour,align){c.text(String(label),x,y,size,colour||'#f4f5fa',{align:align||'left'})}
+ function button(x,y,w,h,label,run,key,colour){
+    c.roundRect(x,y,w,h,13,colour||'#20242c');
+    if(label)text(label,x+w/2,y+h/2+8,22,'#f6f7fa','center');
+    const at=targets.length;
+    const activate=()=>{if(!gate.check().allowed)return;index=at;return run()};
+    targets.push({x,y,w,h,key,run:activate});
+    c.target(x,y,w,h,()=>safe(activate),key)
+ }
+ function header(title){text(title,54,65,34);button(1320,22,220,58,'Back',back,'back')}
+ function launchpad(){
+    text('Entertainment',64,71,36);
+    const w=350,h=182,gap=24,top=106;
+    services.forEach((s,i)=>{
+       const x=64+(i%4)*(w+gap),y=top+Math.floor(i/4)*(h+gap);
+       button(x,y,w,h,'',()=>launch(i),'app'+i,'#090a0d');
+       c.image(800+i,x,y,w,h)
+    });
+    text(net.pending?'Connecting…':net.internet?'Online':net.internet===false?'Offline':'',1535,65,22,net.internet?'#82e2c6':'#acb1bb','right')
+ }
+ function wifi(){
+    header('Wi-Fi');
+    const s=net.status;
+    const label=net.busy?'Checking connection…':net.message||(net.internet?'Internet available':'Waiting for Store uplink');
+    text(label,62,145,32,net.internet?'#82e2c6':'#f6f7fa');
+    text(s.ssid?(s.connected?'Network · ':'Saved · ')+s.ssid.slice(0,32):'Use your iPhone Personal Hotspot or another Wi-Fi network.',62,196,23,'#b2bac6');
+    button(60,246,344,72,'Choose network',scan,'scan','#175247');
+    button(428,246,344,72,'Reconnect saved',()=>net.run('reconnect'),'reconnect');
+    button(796,246,344,72,'Enter network',()=>typeField('ssid',''),'ssid');
+    button(1164,246,366,72,'Check internet',()=>net.refresh(true),'probe');
+    text('Choose a secured Wi-Fi network or enter its name manually.',62,389,22,'#acb1bb');
+    text('For open networks and saved passwords, use MGU Store > Settings > Wi-Fi.',62,426,21,'#acb1bb');
+    button(1190,bottom-78,340,58,'Library access',()=>mode('access'),'access')
+ }
+ function scanList(){
+    header('Choose Wi-Fi');
+    if(!net.list.length)text('No networks found. Try again or enter the name manually.',64,154,28);
+    net.list.slice(offset,offset+4).forEach((n,i)=>{
+       const tag=n.current?'Current':n.secure===false?'Open · use Store':n.saved?'Saved':'Secured';
+       button(64,110+i*77,1460,64,n.ssid.slice(0,32)+'    ·    '+tag,()=>{
+          ssid=n.ssid;
+          if(n.current){openNetwork();return}
+          if(n.secure===false){note('Open networks · use Wi-Fi in MGU Store');return}
+          mode('wifi',1);
+          if(n.saved&&n.ssid===net.status.ssid)return net.run('reconnect');
+          typeField('password')
+       },'network'+i)
+    });
+    button(655,431,290,56,'Scan again',async()=>{
+       if(await net.run('scan')&&screen==='scan'){offset=0;index=net.list.length?1:0}
+    },'rescan');
+    if(offset>0)button(65,431,245,56,'Previous',()=>{offset-=4;index=0},'prev');
+    if(offset+4<net.list.length)button(1280,431,245,56,'More',()=>{offset+=4;index=0},'next')
+ }
+ function access(){
+    header('Library access');
+    if(vault.personal){
+        text('Enter your personal setup code once for Movies, TV Shows and Sports.',65,190,27);
+        button(64,255,424,73,'Enter code',()=>typeField('code'),'code','#175247')
+    }else{
+        text('Enter your own access keys. They stay on this head unit.',64,190,27);
+        button(64,250,422,72,'Movies and TV Shows',()=>typeField('cinema'),'cinema');
+        button(510,250,422,72,'Sports',()=>typeField('sports'),'sports')
+    }
+ }
+ function keys(){
+    const titles={web:'Enter text',password:'Wi-Fi password',ssid:'Network name',code:'Setup code',sports:'Sports key',cinema:'Library key'};
+    text(keyboard==='password'?'Join '+ssid.slice(0,21):titles[keyboard],60,55,27);
+    const secret=keyboard==='web'?masked:keyboard!=='ssid';
+    text(secret?'*'.repeat(Math.min(draft.length,55)):draft.slice(-64),530,55,25,'#96ebd2');
+    const lines=symbols?['!@#$%^&*()','-_=+[]{}|~',':;/?<>.,\x27"', '\\`']:['1234567890','qwertyuiop','asdfghjkl','zxcvbnm.-_'];
+    lines.forEach((line,r)=>line.split('').forEach((l,i)=>{
+        const ch=caps?l.toUpperCase():l;
+        button(64+i*148,86+r*78,135,64,ch,()=>{if(draft.length<160)draft+=ch},'k'+r+'-'+i)
+    }));
+    const row=[['Cancel',back],[caps?'abc':'ABC',()=>{caps=!caps}], [symbols?'Letters':'#+=',()=>{symbols=!symbols;index=0}],['Space',()=>{if(draft.length<160)draft+=' '}],['Delete',()=>{draft=draft.slice(0,-1)}],['Done',submit]];
+    row.forEach((b,i)=>button(64+i*247,404,233,68,b[0],b[1],'fn'+i,i===5?'#175247':null))
+ }
+ function player(){
+    const full=media.fullscreen,top=full||(!remote&&!toolbar&&frame)?0:68;
+    area={x:0,y:top,w:1600,h:bottom-top};
+    if(frame)c.image(700,0,top,1600,bottom-top);
+    else text('Opening '+services[which][0]+'…',800,bottom/2,27,'#c3c9d5','center');
+    if(top){
+       button(16,7,137,52,'Back',back,'web-back');
+       button(170,7,137,52,'Apps',home,'web-home');
+       if(needsDRM()){
+           const missing=playback.indexOf('unavailable')!==-1;
+           text(services[which][0],343,44,22);
+           button(607,7,548,52,missing?'Protected playback unavailable':playback?'Check playback support':'Checking playback…',()=>queueProbe(true),'capabilities',missing?'#543519':'#20242c');
+       }else text(services[which][0],800,44,23,null,'center');
+       button(1190,7,184,52,'Keyboard',()=>{masked=true;typeField('web')},'keyboard');
+       button(1390,7,186,52,'Full screen',()=>browser.mediaAction('fullscreen'),'full')
+    }
+    if(full&&showUntil>Date.now()){
+        ['-10s','Play / Pause','+10s','Mute','Exit'].forEach((t,i)=>button(270+i*215,bottom-85,198,62,t,()=>browser.mediaAction(actions[i]),'media'+i,mediaFocus===i?'#175247':null))
+    }
+    const w=remote||watching||full?960:1280;
+    const h=Math.max(200,Math.min(720,Math.round(area.h*w/area.w)));
+    const size=w+'x'+h;
+    if(browser.child&&viewport!==size&&Date.now()>=resizeAfter){
+        viewport=size;const token=session;
+        safe(async()=>{try{await browser.resize(w,h,100)}
+            catch(e){if(token===session&&viewport===size){viewport='';resizeAfter=Date.now()+4000}}})
+    }
+ }
+ ctx.loop('MAIN',12,()=>{
+    c=ctx.canvas(1600,520).clear('#090a0d');bottom=520+(c.extra||0);targets=[];
+    if(!gate.check().allowed){
+        text('Entertainment',64,70,36);
+        text('Available when parked',800,235,38,null,'center');
+        text('Waiting for Park and zero speed',800,296,24,'#b3bac5','center')
+    }else if(keyboard)keys();
+    else if(screen==='apps')launchpad();
+    else if(screen==='wifi')wifi();
+    else if(screen==='scan')scanList();
+    else if(screen==='access')access();
+    else player();
+    if(targets.length&&(screen!=='web'||toolbar||keyboard)){
+        index=Math.min(index,targets.length-1);
+        display.focusKey='tgt:'+targets[index].key
+    }else display.focusKey=null;
+    if(toast&&until>Date.now()&&gate.check().allowed){
+        c.roundRect(390,bottom-61,820,52,14,'#253343');text(toast,800,bottom-26,22,null,'center')
+    }
+    c.scroll=false;return ui.image('MAIN_GFX',c)
+ });
+}});

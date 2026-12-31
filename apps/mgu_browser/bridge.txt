@@ -1,0 +1,46 @@
+const rpc=async m=>(await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)})).json();
+function toHost(m){
+ rpc(m).catch(()=>({error:'Connection lost. Try again.'})).then(value=>{
+   if(m.op==='fetch')receive(m.request,value);
+   else if(['catalogue','list','detail'].includes(m.op))handle(m.request,value)
+ })
+}
+window.webkit={messageHandlers:{sports:{postMessage:toHost},cinema:{postMessage:toHost}}};
+let pointer=-1;
+function controls(){
+ const layer=document.querySelector('#watch')||document;
+ if(layer!==document)reveal();
+ const topBar=document.querySelector('header.player');if(topBar)topBar.classList.remove('hide');
+ return [...layer.querySelectorAll('button,select,input')].filter(b=>b.getClientRects().length&&!b.disabled&&!b.closest('[inert]'));
+}
+let currentPlayer=null;
+new MutationObserver(()=>{
+ const frame=document.querySelector('iframe');
+ if(currentPlayer===frame)return;
+ currentPlayer=frame;
+ toHost({op:'player',active:!!frame});
+}).observe(document.body,{subtree:true,childList:true});
+const commands=new EventSource('control');
+commands.onmessage=evt=>{
+ const action=JSON.parse(evt.data);
+ if(action && action.type==='progress'){if(typeof videoTick==='function')videoTick(action.t,action.d,action.ended,action.paused);return}
+ if(action==='back'){if(!window.dismissInput?.())back();return}
+ if(window.isPicking()){
+    const key=action==='press'?'Enter':action==='up'||action<0?'ArrowUp':'ArrowDown';
+    for(let n=0;n<(typeof action==='number'?Math.abs(action):1);n++)window.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+    return
+ }
+ const list=controls(),i=list.indexOf(document.activeElement);
+ if(!list.length)return;
+ if(action==='press'){
+    if(i<0)list[0].focus();
+    else if(list[i].tagName==='SELECT')list[i].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    else if(list[i].tagName==='INPUT')list[i].focus();
+    else list[i].click();
+    return
+ }
+ if(typeof action==='number'){
+    pointer=((i<0?(action<0?0:-1):i)+action%list.length+list.length)%list.length;
+    list[pointer].focus({preventScroll:true});list[pointer].scrollIntoView({block:'nearest',inline:'nearest'});
+ }else if(action==='up'||action==='down')window.scrollBy({top:(action==='up'?-1:1)*innerHeight*.67,behavior:'smooth'});
+};

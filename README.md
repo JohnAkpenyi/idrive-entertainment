@@ -1,0 +1,68 @@
+# Entertainment for iDrive 7
+
+An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, Sports and Wi-Fi. The second row opens YouTube, Netflix, Prime Video and Disney+. Tilt the dial up or down to move within a column. Select Wi-Fi to change the active network.
+
+**One Browser slot.** The runtime expects the registered `mgu_browser` application. This edition uses that identity. Avoid installing a competing Browser source or replacing an existing Browser installation without first checking its data and version. The Store may show the same version as already installed.
+
+## Add this repository in the car
+
+1. In MGU Store, open **Sources → Add source**. Enter `JohnAkpenyi/idrive-entertainment`. For this private source, first grant MGU Store read access under **Settings → Accounts**.
+2. Choose **Releases** and check for updates. Keep the official Store source enabled for shared tools.
+3. Open **Store → Entertainment** and review the dependencies. Install only on a compatible ID7 unit with a supported local SDK donor. Follow any **Restart pending** prompt while parked.
+4. In Park at zero speed, wait for the launcher. Open **Wi-Fi → Library access** to enter your own keys. This source contains no credentials. Use only services you are entitled to access.
+
+## Streaming compatibility
+
+The iDrive browser checks protected video support when Netflix, Prime Video or Disney+ opens. The toolbar shows the result and lets you check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
+
+For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Netflix, Prime Video and Disney+.
+
+## Releases
+
+The workflow builds a credential-free Store package from main and updates the catalog release. Increment the version in apps/mgu_browser/app.json for every update. Private sources need access to release assets. The tools come from the pinned upstream Browser releases.
+
+## Phone and controls
+
+- Save the iPhone Personal Hotspot in **MGU Store → Settings → Wi-Fi**. Select Wi-Fi as the preferred connection if available. You can keep multiple hotspots saved in MGU Store. The Store controls network priority and fallback.
+- The app has **Wi-Fi → Choose network**, manual network entry, reconnect and an HTTPS check. A scan can enable Wi-Fi. The app reuses an active uplink and requests a saved-network retry when offline. A wireless CarPlay pairing alone does not configure Personal Hotspot.
+- Select another secured network and enter its password. The app waits for the requested name and checks HTTPS. If you select a different saved network you may need to enter the password again. To reuse its saved password directly or join open Wi-Fi, choose that network in **MGU Store → Settings → Wi-Fi**. The Browser connection interface accepts 8 to 63 printable ASCII password characters. Wi-Fi names can contain up to 32 UTF-8 bytes.
+- Turn the centre dial to move focus and press to choose. Tilt to move between tiles. On a page, tilt left for Back, right for the toolbar, up or down to scroll. Tilt down from the toolbar to return to the page. Touch also works on supported units.
+- In browser fullscreen, turn to select a control, press to use it, tilt left or right to seek where supported, and down to exit fullscreen. BMW Home, hardware Back, volume and steering-wheel controls remain system-managed.
+- Enter text with the in-app keyboard. Choose **Done** to submit. If a site does not activate the keyboard automatically, focus the field and use **Keyboard** in the toolbar.
+
+## Limits and privacy
+
+Use only while parked. The launcher requires a visible, focused app, Park and three seconds of zero speed. Missing or conflicting gear information, lost signal providers, a stale speed reading, movement or loss of focus lock the app. If the Park screen stays up, close the app and check vehicle signal compatibility.
+
+Runtime support depends on the head unit, codecs, DRM, service sign-in rules and provider availability. There is no bundled CDM. Website sessions use the Browser runtime's profile storage where supported. Sign out on shared vehicles. The app preserves existing audio connections, so playback can be silent. Embedded players request autoplay and run without popup or top navigation permissions. In-player advertising, manual play requirements and regional availability remain provider-controlled.
+
+History and keys are stored locally. After entry, keys are in an owner-only settings file on the head unit. Users with privileged filesystem access could read them. Use the per-title **Forget** control for history. Do not distribute the contents of the app's data directory.
+
+## Build and test
+
+Use Node 22 and Python 3.11 or newer as a regular user. From this directory run the following commands. The output folder must be empty.
+
+```sh
+python3 tools/build.py --github example/idrive-entertainment --out dist
+node --test test/*.test.js
+```
+
+The example only generates local files. Change the example owner for a real release. The build verifies a pinned [iDrive 7 kit](https://github.com/cauliflowermossgrape/idrive7-apps) archive and omits the temporary SDK placeholder. To create a USB catalogue with your own keys entered later, place the two unchanged tool archives specified in `tools/upstream.json` in a local directory and use `python3 tools/build.py --usb /path/to/archives --out USB/mgu-repo`. It verifies sizes and SHA-256 before copying.
+
+This edition changes the launcher, parking checks, service navigation, media controls, network screens, account setup and audio handling. Browser code and kit retain their respective MIT notices in LICENSE.browser and LICENSE.kit. The font atlases retain the Ubuntu Font Licence under assets/ui-fonts. See UPSTREAM_NOTICES.md for the original project's notices. Brand names and marks belong to their owners. This project is independent of BMW and the named services.
+
+See the [Store publishing format](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md), [Internet uplink](https://github.com/robertnisipeanu/mgu-store/blob/main/native/mgu-uplink/README.md) and [Browser runtime notes](https://github.com/pllanaio/mgu-browser/blob/main/docs/MGU_STORE.md).
+
+## Using a hotspot
+
+The app requests compressed catalogue responses and keeps a temporary memory cache. Browsing results last up to 15 minutes, search results one minute, and live match lists 30 seconds. **Refresh** fetches a new list immediately. **Refresh access** checks for a changed subscription. The match screen does not update scores automatically. Player tickets are requested individually and never cached.
+
+The app waits briefly for scrolling to settle before requesting visible artwork or more rows. Starting a player cancels unfinished catalogue work. The launcher checks internet access when the network changes or when you press **Check internet**. Store services and websites may run their own network checks.
+
+The player asks for a 960-pixel-wide browser view. This can help an adaptive player choose a smaller version. It does not enforce a mobile data budget. For a predictable reduction, use the player's own quality menu when available. Close the player with Back or Apps when finished. Leaving the BMW app or losing the Park condition stops the browser session.
+
+## Launcher artwork
+
+The eight launcher tiles use local artwork. Movies, TV Shows, Sports and Wi-Fi have matching custom icons. The four branded tiles use the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.
+
+The launcher includes pre-rendered tiles for the iDrive renderer. If you change Menu.html.txt, regenerate marks.js using `node tools/tiles.cjs` with the playwright-core package and Chrome available. This step is unnecessary for a standard build.

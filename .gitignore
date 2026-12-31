@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.tgz
+dist/
+USB/
+.env*
+/personal.js
+Private setup code.txt
+library-settings.json
+recent.json
+*.app/
+*.bin
+MenuPreview.png
+*.log
