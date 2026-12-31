@@ -1,8 +1,8 @@
 {
   "id": "mgu_browser",
   "title": "Entertainment",
-  "description": "Parked iDrive 7 launcher. Install Entertainment YouTube for native video or use the browser.",
-  "version": "2.0.0",
+  "description": "ID7 launcher for Movies, TV, YouTube and Sports with the Beem-Net browser service. Protected video requires an authorised module.",
+  "version": "2.1.1",
   "vendor": "custom",
   "loggingId": "OA9B",
   "maxDiskUsage": 268435456,

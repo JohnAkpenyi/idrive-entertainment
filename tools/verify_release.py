@@ -11,9 +11,9 @@ def inspect_package(name):
     assert hashlib.sha256(path.read_bytes()).hexdigest()==a['sha256']
     return tarfile.open(path)
 with inspect_package('mgu_browser') as app:
-    for mod in ['native_surface','native_youtube','native_youtube_ui','native_qr']:
+    for mod in ['browser_client','main','playback','park_gate','touch','native_surface','native_youtube','native_youtube_ui','native_qr']:
         f=mod+'.js'
-        assert app.extractfile('javascript/'+f).read()==(Path(__file__).resolve().parents[1]/'apps/mgu_browser'/f).read_bytes()
+        assert app.extractfile('javascript/'+('app.js' if mod=='main' else f)).read()==(Path(__file__).resolve().parents[1]/'apps/mgu_browser'/f).read_bytes()
     assert app.extractfile('javascript/personal.js').read().strip()==b"'use strict';module.exports=null;"
 with inspect_package('entertainment-yt') as service:
     c=components['entertainment-yt']
@@ -27,3 +27,31 @@ with inspect_package('entertainment-yt') as service:
     assert b'mgu_browser.json' in daemon and b'jap_ridetube.json' not in daemon
     assert b'/run/entertainment-yt/ctl.sock' in daemon
 print('Verified packaged app, QR encoder, native player, manifest and service files.')
+
+from beem import CDM, SERVICE, ENGINE
+# Ordinary release validation rejects private builds and unlisted archives.
+assert CDM not in components and len(components)==len(catalog['components'])
+assert not (set(p.name for p in out.glob('*.tgz'))-{c['artifact']['name'] for c in components.values()})
+for c in components.values():
+    assert CDM not in c.get('requires',{})
+    for dep,version in c.get('requires',{}).items():
+        if dep in components:
+            assert components[dep]['version']==version, (dep,version)
+    if '://' not in c['artifact']['url']:
+        assert c['artifact']['url']==c['artifact']['name']
+        with inspect_package(c['id']):
+            pass
+with inspect_package(SERVICE) as svc:
+    meta=json.load(svc.extractfile('component.json'))
+    for field in ('id','version','requires'):
+        assert meta[field]==components[SERVICE][field]
+    assert not any('widevinecdm' in name.lower() for name in svc.getnames())
+    for entry in meta['files']:
+        data=svc.extractfile('files/'+entry['path']).read()
+        assert hashlib.sha256(data).hexdigest()==entry['sha256'],entry['path']
+    server=svc.extractfile('files/backend/server.js').read()
+    assert b'/var/opt/beem-net-cdm' in server and b'frameRects' in server
+    assert b'case \'mediaCapabilities\'' in server
+    assert components['mgu_browser']['requires'][SERVICE]==meta['version']
+    assert meta['requires'][ENGINE]==components[ENGINE]['version']
+print('Verified Beem-Net manifest, file hashes, dependencies and separate CDM provisioning.')

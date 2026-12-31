@@ -94,3 +94,13 @@ test('phone sign-in actually renders a QR matrix and readable device code',()=>{
     assert.ok(cells>150);assert.ok(labels.includes('TEST DEMO'));
     assert.ok(labels.some(text=>text.includes('google.com/device')))
 });
+test('native touch seeking clamps to the timeline and shares dial playback state',()=>{
+ const {p,ready,send,commands,wait}=setup();ready();p.play({id});
+ send('state',{id,state:'playing'});send('time',{elapsed:1000,total:120000});
+ wait(3800);assert.equal(p.timelineVisible(),false);
+ p.seekTo(65000);assert.equal(p.timelineVisible(),true);
+ p.seekTo(400000);p.commitSeek();assert.deepEqual(commands.at(-1),{cmd:'seek',ms:119000});
+ p.seek(-1);wait(300);assert.deepEqual(commands.at(-1),{cmd:'seek',ms:109000});
+ p.seekTo(-300);p.commitSeek();assert.deepEqual(commands.at(-1),{cmd:'seek',ms:0});
+ assert.equal(commands.filter(c=>c.cmd==='seek').length,3)
+});

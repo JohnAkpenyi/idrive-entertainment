@@ -2,28 +2,29 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../apps/mgu_browser/';
 const Gate=require(root+'park_gate'),Drive=require(root+'drive'),Connection=require(root+'connection'),Dial=require(root+'browser_controller');
-test('foreground, P, exact zero and three seconds of fresh readings required',()=>{
- let t=0,stops=0;const g=new Gate(()=>t);
- g.onBlock=()=>++stops;
- g.setVisible(true);g.updateSpeed(0);assert.equal(g.check().allowed,false);
- g.updateGear(1);t=2000;g.updateSpeed(0);t=3000;assert(g.check().allowed);
- assert(!g.updateSpeed(1).allowed);assert.equal(stops,1);
- g.updateSpeed(0);t+=2100;g.updateSpeed(0);t+=900;assert(g.check().allowed);
- t+=1700;assert(!g.check().allowed);assert.equal(stops,2);
- g.updateSpeed(65535);assert.equal(g.speed,null);g.setVisible(false);assert(!g.check().allowed);
-});
-test('Drive at rest, conflicting signals, lost providers and hidden app all block',async()=>{
+test('foreground is enough: movement, stale and missing vehicle signals do not block',async()=>{
  let now=0,visible=true;const h={},provider={available:true};
  const m=Drive.monitor({ui:{isVisible:()=>visible},signals:{watch:async(iface,id,c)=>{Object.assign(h,c);return provider}}},()=>now);
  await Promise.resolve();
- const speed=()=>h.statusCarSpeed2({speedVehicleCentreOfGravity:0});
+ h.statusCarSpeed2({speedVehicleCentreOfGravity:640});
  const gear=v=>h.statusGearboxDrive({statusActualStageDrive:v});
- function settle(){m.tick();for(let i=0;i<4;i++){speed();now+=1000}return m.tick()}
- gear('D');assert(!settle());gear(1);assert(settle());
- h.DataPowerTrain2({statusGearSelectionDrive:2});assert(!m.tick());
- h.DataPowerTrain2({statusGearSelectionDrive:3});assert(settle());
- visible=false;assert(!m.tick());visible=true;assert(settle());
- provider.available=false;assert(!m.tick());provider.available=true;assert(!settle());
+ gear(2);assert(m.tick());
+ now+=6000;assert(m.tick());
+ h.statusCarSpeed2({speedVehicleCentreOfGravity:9999});gear(1);assert(m.tick());
+ provider.available=false;assert(m.tick());
+ visible=false;assert(!m.tick());
+});
+test('background blocks once and recovers in the foreground',()=>{
+ let t=0,stops=0;const g=new Gate(()=>t);
+ g.onBlock=()=>++stops;
+ g.setVisible(true);assert(g.check().allowed);
+ g.updateSpeed(640);assert(g.check().allowed);
+ g.updateGear(2);t+=2500;assert(g.check().allowed);
+ g.setVisible(false);const blocked=g.check();
+ assert(!blocked.allowed);assert.equal(blocked.reason,'Browser is in the background');
+ assert.equal(stops,1);
+ g.setVisible(true);g.updateSpeed(0);g.updateGear(1);assert(g.check().allowed);
+ g.unavailable();assert(g.check().allowed);assert.equal(stops,1);
 });
 test('rotary wrap, press edges, four tilt directions and spatial focus',()=>{
  const out=[];const d=new Dial({focus:x=>out.push(x),press:()=>out.push('press'),toolbar:()=>out.push('left'),keyboard:()=>out.push('right'),scroll:x=>out.push(x)});

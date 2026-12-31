@@ -24,7 +24,7 @@ class NativeYouTube {
         try{socket=this.socket=this.connect()}catch(_){return this.fallback()}
         const active=()=>this.socket===socket;
         socket.setEncoding('utf8');
-        socket.on('connect',()=>{if(active())this.send('hello',{app:'2.0.0',lang:'en',region:'GB'})});
+        socket.on('connect',()=>{if(active())this.send('hello',{app:'2.1.1',lang:'en',region:'GB'})});
         socket.on('data',part=>{
             if(!active())return;
             if(!this.ui.allowed())return this.close();
@@ -170,10 +170,15 @@ class NativeYouTube {
         this.code='';this.id='';this.ui.drop();this.change('list',this.focus);
         this.send('stop');this.send('positions')
     }
-    seek(delta){
+    timelineVisible(){
+        return this.state!=='playing'||!this.picture||this.now()<=this.shown||this.buffering
+    }
+    seek(delta){this.seekTo(this.elapsed+delta*10000)}
+    seekTo(ms){
+        if(!Number.isFinite(ms))return;
         this.shown=this.now()+3200;
         if(this.total>0&&['playing','paused'].includes(this.state)){
-            this.elapsed=Math.max(0,Math.min(this.total-1000,this.elapsed+delta*10000));
+            this.elapsed=Math.max(0,Math.min(this.total-1000,ms));
             this.seekDue=this.now()+240
         }
     }

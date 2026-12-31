@@ -6,6 +6,7 @@ const Browser=require('./browser_client'),Dial=require('./browser_controller'),A
 const shutdown=require('./browser_shutdown'),Connection=require('./connection');
 const URL=require('url').URL, zlib=require('zlib');
 const navigation=require('./dial_navigation');
+const touch=require('./touch');
 const youtube=require('./youtube');
 const playbackStatus=require('./playback');
 const sessions=require('./sessions');
@@ -47,10 +48,12 @@ mgu.run({async start(ctx){
  },openPlayer);
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
  let wifiReturn=3,dialog=null,backdrop=false;
- let playback='',probeTimer=null,probeId=0;
+ let supportURL='',phoneOnly=false,phoneCode=null;
+ let lastDRM='Widevine · Open a protected service to check';
+ let playback='',netflixWatch=false,probeTimer=null,probeId=0;
  let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
  let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
- let media={},mediaFocus=1,showUntil=0,toolbar=false,scrollPoint=null,area=null,canBack=false;
+ let media={},mediaFocus=1,showUntil=0,toolbar=false,area=null,canBack=false;
  const audio=new Audio({signals:ctx.signals,visible:()=>gate.check().allowed&&screen==='web',
     requestFocus:async()=>{
         if(!gate.check().allowed||screen!=='web')throw Error('audio-not-visible');
@@ -63,7 +66,7 @@ mgu.run({async start(ctx){
     active:()=>screen==='web'&&!popup&&gate.check().allowed});
  function note(s){toast=s;until=Date.now()+3700}
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
- function mode(name,i){cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
+ function mode(name,i){cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;gesture.cancel();area=null;ctx.display.focusKey=null}
  function release(){return sound.stop()}
  const nativeSurface=require('./native_surface')(display);
  const drawYouTube=require('./native_youtube_ui');
@@ -87,14 +90,30 @@ mgu.run({async start(ctx){
  function reset(){
     if(screen==='native')nativeYT.close();
     check.stop();
-    clearTimeout(probeTimer);probeId++;playback='';
+    clearTimeout(probeTimer);probeId++;playback='';netflixWatch=false;supportURL='';
     startup.stop();clearTimeout(closingTimer);direct=null;localTab=popup=failure='';
     videoId='';pacing.reset();++session;watching=false;autoplay.stop();library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
     editing=false;mode('apps',which);dial.reset()
  }
+ // A late rejection from a cancelled start can close the next Chromium tab.
+ // Drain both IPC replies before reusing the one browser process.
+ let starting=null,closing=null;
+ async function startBrowser(url){
+    // Give Beem-Net the initial viewport before the first network request.
+    const width=remote?pacing.width:1280;
+    const height=Math.round(width*(520-68)/1600);
+    const task=starting=browser.start(url,{restore:false,viewport:{width,height,zoom:100}});
+    try{await task}finally{if(starting===task)starting=null}
+ }
  function home(){
     const running=screen==='web'||browser.child;
-    reset();if(running)return safe(()=>browser.stop('Closed'))
+    reset();
+    if(!running||closing)return closing;
+    const pending=starting;
+    closing=Promise.all([safe(()=>browser.stop('Closed')),pending&&pending.catch(()=>{})])
+        .then(()=>{if(pending&&browser.child)return safe(()=>browser.stop('Closed'))})
+        .then(()=>{closing=null});
+    return closing
  }
  function showAccess(kind){
     const from=screen,focus=index;
@@ -163,10 +182,18 @@ mgu.run({async start(ctx){
     if(net.busy)return;
     if(await net.run('scan')&&screen==='wifi'&&gate.check().allowed){offset=0;mode('scan',net.list.length?1:0)}
  }
+ function phoneScreen(){
+    // Only a fixed public service homepage is encoded. Never use the current tab URL.
+    const url=services[which][1];
+    phoneCode=require('./native_qr').encode(Buffer.from(url),{ecl:'M'});
+    toast='';mode('phone')
+ }
  async function launch(i,webURL){
     which=i;
     if(!gate.check().allowed)return;
     const item=services[i],key=item[1]==='sports'?'sports':'cinema';
+    const preflight=item[3]&&item[0]!=='YouTube'&&!webURL;
+    if(preflight&&phoneOnly)return phoneScreen();
     if(!item[3]&&!vault.configured(key)){showAccess(key);return}
     if(i===2&&!webURL&&display.gpu&&display.gpu.ready&&display.gpu.native&&display.active('MAIN')&&!browser.child){
         mode('native');toast='';nativeYT.open();return
@@ -174,6 +201,10 @@ mgu.run({async start(ctx){
     if(!ready){note(require('./browser_service_status').explain()||'Check the Browser runtime in the Store');return}
     if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
     const seq=++session;
+    if(closing){
+        mode('switching');await closing;
+        if(session!==seq||screen!=='switching'||!gate.check().allowed)return
+    }
     mode('web');failure='';remote=!!item[3];frame=null;media={};viewport='';canBack=false;
     if(isYouTube())pacing.reset(800);
     try{
@@ -187,7 +218,29 @@ mgu.run({async start(ctx){
         if(!active())return;
         // "restore" controls previously open tabs. The runtime restores the
         // encrypted browser profile independently before the selected URL.
-        await browser.start(url,{restore:false});
+        if(preflight){
+            const local=await library.open('support');
+            if(!active())return;
+            supportURL=local;
+            await startBrowser(local);
+            if(!active())return;
+            let caps;
+            // Wait for the initial about:blank to commit the local page.
+            await new Promise(done=>setTimeout(done,280));
+            for(let n=0;n<3&&active();n++){
+                try{caps=await browser.request('mediaCapabilities')}catch(e){}
+                if(caps&&caps.secure)break;
+                await new Promise(done=>setTimeout(done,180))
+            }
+            if(!active())return;
+            lastDRM=playbackStatus.summary(caps);
+            if(playbackStatus.unavailable(caps)){
+                phoneOnly=true;
+                home();phoneScreen();return
+            }
+            supportURL='';library.close();frame=null;
+            await browser.navigate(url)
+        }else await startBrowser(url);
         if(active()){if(warning)note(warning);queueProbe()}
     }catch(e){if(session===seq){home();note('Could not open this service. Check Wi-Fi or retry.')}}
  }
@@ -196,6 +249,16 @@ mgu.run({async start(ctx){
     if(item!==direct||item.leaving||!gate.check().allowed)return;
     check.fail();
     if(popup||!item.started){leavePlayer('failed');return}
+    if(!item.progress&&item.page.primary&&library.send('primary')){
+        const page=item.page.primary;
+        note('Stream '+item.page.number+' unavailable. Trying Stream 1…');
+        item.previous=item.page;item.page=page;item.second=false;lastProgress=0;frame=null;media={};
+        startPlayer(item);
+        browser.navigate(page.url).catch(()=>{
+            if(item===direct&&page===item.page&&!item.second)recoverPlayer(item)
+        });
+        return
+    }
     if(!item.progress&&!item.second&&item.page.fallback){
         item.second=true;lastProgress=0;
         note('No video yet. Trying the other player…');
@@ -209,6 +272,15 @@ mgu.run({async start(ctx){
     if(direct&&media.playing&&!media.paused&&media.currentTime>0){
         startup.stop();direct.progress=true
     }
+ }
+ function reloadPlayer(){
+    const item=direct;
+    if(!item||item.leaving||!item.started)return;
+    const resume=item.progress&&item.page.number===1&&Number.isFinite(media.currentTime)&&media.currentTime>=1;
+    if(resume)item.page=item.page.resume(media.currentTime);
+    startPlayer(item);
+    if(!resume)return browser.reload();
+    return browser.navigate(item.second?item.page.fallback:item.page.url)
  }
  function startPlayer(item){
     check.begin(item.page.number,item.second);
@@ -237,15 +309,27 @@ mgu.run({async start(ctx){
         return true
     }catch(e){
         if(item===direct){
-            if(item.id){if(!item.second)recoverPlayer(item);return true}
+            if(item.id){if(item.page===page&&!item.second)recoverPlayer(item);return true}
             else{direct=null;resetView();if(localTab)safe(()=>browser.selectTab(localTab))}
         }
         return false
     }
  }
+ function playerHome(){
+    const item=direct;
+    if(!item||!item.progress||!Number.isFinite(media.currentTime)||!(media.duration>0))return home();
+    if(item.leaving)return;
+    // The catalogue owns history. Give it one final sample before closing its socket.
+    if(!library.send({type:'progress',t:media.currentTime,d:media.duration,ended:!!media.ended,paused:true,home:true}))return home();
+    item.leaving='apps';startup.stop();autoplay.stop();
+    closingTimer=setTimeout(()=>{if(direct===item)home()},900)
+ }
  function finishPlayer(item){
     if(item!==direct)return;
+    if(item.leaving==='apps')return home();
     clearTimeout(closingTimer);direct=null;resetView();
+    if((!item.leaving||item.leaving==='failed')&&item.page.number>1&&!item.progress)
+        note('Stream '+item.page.number+' unavailable. Trying Stream 1…');
     if(!library.send(item.leaving||'failed')){home();note('Connection lost. Open the app again.')}
  }
  function closePlayer(item){
@@ -255,10 +339,12 @@ mgu.run({async start(ctx){
  }
  function leavePlayer(action){
     const item=direct;if(!item||item.leaving)return;
+    if(item.progress&&Number.isFinite(media.currentTime)&&media.duration>0)
+        library.send({type:'progress',t:media.currentTime,d:media.duration,ended:!!media.ended,paused:true});
     item.leaving=action;resetView();closePlayer(item);
     closingTimer=setTimeout(()=>{if(direct===item){home();note('Player did not respond. Open the app again.')}},5500)
  }
- function needsDRM(){return screen==='web'&&remote&&services[which][0]!=='YouTube'}
+ function needsDRM(){return !supportURL&&screen==='web'&&remote&&services[which][0]!=='YouTube'}
  function queueProbe(manual){
     if(!needsDRM())return;
     clearTimeout(probeTimer);
@@ -268,12 +354,17 @@ mgu.run({async start(ctx){
        let caps=null;
        try{caps=await browser.request('mediaCapabilities')}catch(e){}
        if(id!==probeId||!needsDRM()||!gate.check().allowed)return;
+       const previous=playback;
        playback=playbackStatus(caps);
-       if(manual)note(playback);
+       lastDRM=playbackStatus.summary(caps);
+       if(caps&&caps.widevine===true)phoneOnly=false;
+       if(playbackStatus.unavailable(caps))phoneOnly=true;
+       const warning=playbackStatus.warning(playback);
+       if(manual||(warning&&previous!==playback))note(warning||playback);
     },manual?0:1800)
  }
  function checkURL(url){
-    if(screen!=='web'||popup||!url||url==='about:blank')return;
+    if(screen!=='web'||popup||!url||url==='about:blank'||url===supportURL)return;
     if(direct){
         if(!direct.leaving&&(url!==localURL||direct.started)&&!direct.page.matches(url))leavePlayer('failed');
         return
@@ -286,7 +377,7 @@ mgu.run({async start(ctx){
     const warning=sessions.status(state);
     if(warning&&gate.check().allowed)note(warning)
  });
- browser.on('ready',()=>{ready=true;lastRefresh=0});
+ browser.on('ready',()=>{ready=true;lastRefresh=0;phoneOnly=false;lastDRM='Widevine · Open a protected service to check'});
  browser.on('fault',()=>{
     if(screen!=='web'||popup)return;
     if(direct){recoverPlayer(direct);return}
@@ -296,8 +387,20 @@ mgu.run({async start(ctx){
  browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
  browser.on('network',s=>{if(!net.pending&&s&&typeof s.https==='boolean')net.internet=s.https});
  browser.on('navigation',url=>{
+    gesture.cancel();
+    if(direct&&direct.page.matches(url))direct.previous=null;
     cursor=null;checkURL(url);
-    if(!popup&&needsDRM())queueProbe();
+    if(!popup&&needsDRM()){
+        queueProbe();
+        if(services[which][0]==='Netflix'){
+            // Exclude login pages, catalogue previews and any URL parameters.
+            const watch=/^https:\/\/(?:www\.)?netflix\.com\/watch\/\d+(?:[/?#]|$)/.test(url);
+            if(watch!==netflixWatch){
+                netflixWatch=watch;
+                if(watch)check.begin('netflix');else check.stop()
+            }
+        }
+    }
     if(!popup&&isYouTube()){
         const next=youtube.video(url);
         if(next!==videoId){
@@ -306,8 +409,14 @@ mgu.run({async start(ctx){
         }
     }
  });
- browser.on('navigationState',s=>{canBack=!!s.canBack;checkURL(s.url)});
+ browser.on('navigationState',s=>{
+    // A DNS failure can leave the previous URL in the history snapshot until
+    // the replacement commits. Actual navigation events always use checkURL.
+    if(direct&&direct.previous&&direct.previous.matches(s.url))return;
+    canBack=!!s.canBack;checkURL(s.url)
+ });
  browser.on('tabSelected',t=>{
+    gesture.cancel();
     if(screen!=='web')return;
     if(t.popup){
         popup=t.id;
@@ -346,7 +455,7 @@ mgu.run({async start(ctx){
  let masked=false;
  browser.on('media',s=>{
     if(screen!=='web'||popup||failure||(direct&&(!direct.started||direct.leaving)))return;
-    if(!!media.fullscreen!==!!s.fullscreen){toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
+    if(!!media.fullscreen!==!!s.fullscreen){gesture.cancel();toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
     const pausedNow=s.paused&&!media.paused;
     media=s;
     check.sample(s);
@@ -371,6 +480,19 @@ mgu.run({async start(ctx){
     catch(e){note('Unavailable. Try again.')}
  }
  const actions=['back','toggle','forward','mute','exit'];
+ function transport(action){
+    if(action!=='toggle')return browser.mediaAction(action);
+    autoplay.stop();
+    if(direct&&media.playing&&!media.paused){startup.stop();direct.progress=true}
+    // Let YouTube's own player keep its play state and controls in sync.
+    if(isYouTube()&&videoId&&media.playerMode&&!editing&&!keyboard){
+        const id=videoId,seq=session;
+        return browser.key('k').catch(()=>{
+            if(seq===session&&id===videoId&&isYouTube()&&!popup)return browser.mediaAction('toggle')
+        })
+    }
+    return browser.mediaAction('toggle')
+ }
  function toolbarFocus(key){
     toolbar=true;browser.cancelController();
     const pos=targets.findIndex(t=>t.key===key);
@@ -383,6 +505,7 @@ mgu.run({async start(ctx){
     note('Turn to move across. Tilt up or down. Press to click.')
  }
  function control(a,d){
+    gesture.cancel();
     if(!gate.check().allowed||popup)return;
     if(a==='press'){autoplay.stop();if(direct&&!toolbar)respectPause()}
     if(cursor&&area&&frame&&!keyboard){
@@ -428,7 +551,7 @@ mgu.run({async start(ctx){
         if(Date.now()>showUntil)mediaFocus=1;
         showUntil=Date.now()+3000;
         if(a==='rotate')mediaFocus=(mediaFocus+d%5+5)%5;
-        if(a==='press')safe(()=>browser.mediaAction(actions[mediaFocus]));
+        if(a==='press')safe(()=>transport(actions[mediaFocus]));
         if(a==='left'||a==='right')safe(()=>browser.mediaAction(a==='left'?'back':'forward'));
         if(a==='down')safe(()=>browser.mediaAction('exit'));
         return
@@ -441,7 +564,7 @@ mgu.run({async start(ctx){
     }
     if(direct){
         if(direct.leaving||!direct.started)return;
-        if(a==='press')return safe(()=>browser.mediaAction('toggle'));
+        if(a==='press')return safe(()=>transport('toggle'));
         if(a==='up')return leavePlayer('streams');
         if(a==='down')return safe(()=>browser.mediaAction('fullscreen'));
         toolbarFocus('play-toggle');return focus(d)
@@ -453,24 +576,52 @@ mgu.run({async start(ctx){
  function feed(v){if(!gate.check().allowed){dial.reset();return false}dial.feed(v);return true}
  ctx.controller.onInput(feed);bridge.setControllerHandler(feed);
  const oldTouch=display._touch.bind(display);
- display._touch=function(phase,x,y){
-    if(!gate.check().allowed||popup)return;
-    if(phase===1){cursor=null;autoplay.stop();if(direct&&area&&y>=area.y)respectPause()}
-    if(screen==='web'&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
-        const size=browser.viewport||frame,px=x*size.width/area.w,py=(y-area.y)*size.height/area.h;
-        if(phase===1){scrollPoint={x:px,y:py,moved:false};toolbar=false}
-        else if(phase===2&&scrollPoint){
-            const dx=scrollPoint.x-px,dy=scrollPoint.y-py;
-            if(scrollPoint.moved||Math.abs(dx)+Math.abs(dy)>10){
-                scrollPoint={x:px,y:py,moved:true};safe(()=>browser.scroll(dy,{x:px,y:py,deltaX:dx}))
+ const gesture=touch.handler((x,y)=>{
+    cursor=null;
+    const full=media.fullscreen&&!failure;
+    const page=screen==='web'&&!keyboard&&!failure&&area&&frame&&touch.inside(area,x,y);
+    if(page&&!(full&&showUntil>Date.now()&&y>=bottom-95)){
+        const move=touch.pageGesture(area,browser.viewport||frame,x,y);
+        return (px,py,end)=>{
+            if(screen!=='web'||keyboard||failure||!frame||!area)return;
+            const event=move(px,py,end);
+            if(!event)return;
+            if(full){
+                // A tap reveals the app's controls without clicking the player underneath.
+                if(event.tap){mediaFocus=1;showUntil=Date.now()+3500}
+                return
             }
-        }else if(phase===3&&scrollPoint){
-            if(!scrollPoint.moved)safe(()=>browser.tap(px,py));scrollPoint=null;
-            if(media.fullscreen)showUntil=Date.now()+3000
+            if(event.tap){
+                autoplay.stop();if(direct)respectPause();
+                safe(()=>browser.tap(event.tap.x,event.tap.y))
+            }else{
+                const o=event.options;
+                if(remote||direct||watching||!library.send({type:'swipe',x:o.x,y:o.y,dx:o.deltaX,dy:event.deltaY}))
+                    safe(()=>browser.scroll(event.deltaY,o))
+            }
+            toolbar=false
         }
-        return
     }
-    return oldTouch(phase,x,y)
+    if(screen==='native'&&!keyboard&&nativeYT.view==='player'&&nativeYT.timelineVisible()&&
+       x>=170&&x<=1410&&y>=bottom-76&&y<bottom){
+        const id=nativeYT.id;
+        const seek=px=>nativeYT.seekTo(Math.round((px-190)*nativeYT.total/1200));
+        seek(x);
+        return (px,py,end)=>{
+            if(nativeYT.view!=='player'||nativeYT.id!==id)return;
+            seek(px);if(end)nativeYT.commitSeek()
+        }
+    }
+    oldTouch(1,x,y);
+    let moved=false;
+    return (px,py,end)=>{
+        if(Math.hypot(px-x,py-y)>20)moved=true;
+        if(!moved)oldTouch(end?3:2,px,py)
+    }
+ });
+ display._touch=function(phase,x,y){
+    if(!gate.check().allowed||popup){gesture.cancel();return}
+    gesture(phase,x,y)
  };
  // If the renderer cannot grab the knob, the HMI still exposes
  // these actions in its own button bar. They use the same guarded path.
@@ -483,7 +634,7 @@ mgu.run({async start(ctx){
     if(ok&&screen==='native')nativeYT.tick();
     const want=navigation.wantsDial(display,ok);
     if(want!==holding){holding=want;dial.reset();ctx.controller.grab(want)}
-    if(!ok&&overall){check.clear();reset();draft='';net.list=[];ssid='';toast='';editing=false}
+    if(!ok&&overall){phoneOnly=false;check.clear();reset();draft='';net.list=[];ssid='';toast='';editing=false}
     overall=ok;
     if(ok&&ready&&screen!=='web'&&!keyboard&&!dialog&&!net.busy&&Date.now()-lastRefresh>(net.pending?2500:screen==='wifi'?8000:25000)){
        lastRefresh=Date.now();safe(()=>net.refresh(false))
@@ -499,14 +650,20 @@ mgu.run({async start(ctx){
     if(label)text(label,x+w/2,y+h/2+8,22,'#f6f7fa','center');
     if(backdrop)return;
     const currentDialog=dialog,at=targets.length,view=screen,overlay=keyboard,nativeView=nativeYT.view;
-    const activate=()=>{if(currentDialog!==dialog||screen!==view||keyboard!==overlay||nativeYT.view!==nativeView||!gate.check().allowed)return;index=at;return run()};
+    const activate=()=>{
+        if(currentDialog!==dialog||screen!==view||keyboard!==overlay||nativeYT.view!==nativeView||!gate.check().allowed)return;
+        index=at;
+        if(screen==='web'&&!keyboard){autoplay.stop();if(media.fullscreen)showUntil=Date.now()+3500}
+        return run()
+    };
     targets.push({x,y,w,h,key,run:activate});
     c.target(x,y,w,h,()=>safe(activate),key)
  }
  function header(title){text(title,54,65,34);button(1320,22,220,58,'Back',back,'back')}
  function launchpad(){
     text('Entertainment',64,71,36);
-    text('Turn to move    ·    Press to select    ·    Tilt up for Wi-Fi',800,64,21,'#b2bdcc','center');
+    text('· Moving test',336,70,22,'#ffb86b');
+    text(display.own()?'Tap an app or use the iDrive controller':'Turn to move    ·    Press to select    ·    Tilt up for Wi-Fi',800,64,21,'#b2bdcc','center');
     const w=350,h=182,gap=24,top=106;
     services.forEach((s,i)=>{
        const x=64+(i%4)*(w+gap),y=top+Math.floor(i/4)*(h+gap);
@@ -539,7 +696,7 @@ mgu.run({async start(ctx){
     text('Last three attempts this session',60,133,25,'#bcc5cf');
     const installed=require('fs').existsSync('/run/entertainment-yt/ctl.sock');
     text(installed?'YouTube service detected':'YouTube browser · Native player available in Store',1532,132,22,installed?'#93ebd4':'#bcc5cf','right');
-    if(!check.rows.length)text('Open a film, episode or YouTube video first.',60,225,28);
+    if(!check.rows.length)text('Play a video first, then return here.',60,225,28);
     check.rows.forEach((r,i)=>{
         const y=208+i*70;
         text(r.name,60,y,27);
@@ -547,8 +704,9 @@ mgu.run({async start(ctx){
         text(r.width?r.width+' px':'—',1035,y,25);
         text(check.rate(r),1320,y,25)
     });
-    text('Frame rate measures browser updates received during playback.',60,464,22,'#bcc5cf');
-    button(1240,416,288,60,'Clear',()=>check.clear(),'clear-check')
+    text(lastDRM,60,426,23,'#bcc5cf');
+    text('Frame rate measures browser updates received during playback.',60,476,21,'#a6abb5');
+    button(1240,416,288,60,'Clear',()=>{check.clear();lastDRM='Widevine · Open a protected service to check'},'clear-check')
  }
  function scanList(){
     header('Choose Wi-Fi');
@@ -618,7 +776,7 @@ mgu.run({async start(ctx){
     text(keyboard==='password'?'Join '+ssid.slice(0,21):titles[keyboard],60,55,27);
     const secret=keyboard==='web'?masked:keyboard!=='ssid'&&keyboard!=='youtube';
     text(secret?'*'.repeat(Math.min(draft.length,34)):draft.slice(-32),515,55,25,'#96ebd2');
-    text(keyboard==='youtube'?'Tilt right for Search':'Tilt right for Done',1530,55,22,'#b2bdcc','right');
+    if(!display.own())text(keyboard==='youtube'?'Tilt right for Search':'Tilt right for Done',1530,55,22,'#b2bdcc','right');
     const lines=symbols?['!@#$%^&*()','-_=+[]{}|~',':;/?<>.,\x27"', '\\`']:['1234567890','qwertyuiop','asdfghjkl','zxcvbnm.-_'];
     lines.forEach((line,r)=>line.split('').forEach((l,i)=>{
         const ch=caps?l.toUpperCase():l;
@@ -627,7 +785,26 @@ mgu.run({async start(ctx){
     const row=[['Cancel',back],[caps?'abc':'ABC',()=>{caps=!caps}], [symbols?'Letters':'#+=',()=>{symbols=!symbols;index=0}],['Space',()=>{if(draft.length<160)draft+=' '}],['Delete',()=>{draft=draft.slice(0,-1)}],[keyboard==='youtube'?'Search':'Done',submit]];
     row.forEach((b,i)=>button(64+i*247,404,233,68,b[0],b[1],'fn'+i,i===5?'#175247':null))
  }
+ function phone(){
+    const name=services[which][0],code=phoneCode;
+    const scale=Math.floor(320/(code.size+8)),size=scale*(code.size+8);
+    const x=1210-Math.floor(size/2),y=Math.floor((bottom-size)/2);
+    c.roundRect(x,y,size,size,16,'#ffffff');
+    for(let row=0;row<code.size;row++)for(let col=0;col<code.size;col++)
+        if(code.get(col,row))c.roundRect(x+(col+4)*scale,y+(row+4)*scale,scale,scale,0,'#000000');
+    text(name,115,115,33,'#93ebd4');
+    text('Watch on your phone',115,202,51);
+    text('Scan the code to open '+name+' on your phone.',115,268,28);
+    text(lastDRM,115,317,26,'#b2bdcc');
+    button(115,383,200,70,'Apps',home,'phone-home','#175247');
+    button(339,383,280,70,'Browse website',()=>launch(which,services[which][1]),'phone-browse');
+    button(643,383,210,70,'Check again',()=>{phoneOnly=false;return launch(which)},'phone-check')
+ }
  function player(){
+    if(supportURL){
+        text('Checking playback…',800,bottom/2,32,'#c3c9d5','center');
+        button(16,7,137,52,'Apps',home,'web-home');return
+    }
     const full=media.fullscreen&&!failure,top=full||(!direct&&!remote&&!toolbar&&frame)?0:68;
     area={x:0,y:top,w:1600,h:bottom-top};
     if(failure){
@@ -637,22 +814,24 @@ mgu.run({async start(ctx){
     else text('Opening '+services[which][0]+'…',800,bottom/2,27,'#c3c9d5','center');
     if(top){
        button(16,7,137,52,'Back',back,'web-back');
-       button(170,7,137,52,'Apps',home,'web-home');
+       button(170,7,137,52,'Apps',playerHome,'web-home');
        if(direct){
            button(330,7,237,52,'Stream '+direct.page.number+'  ·  Change',()=>leavePlayer('streams'),'streams','#174b45');
-           button(592,7,224,52,'Play / Pause',()=>{respectPause();return browser.mediaAction('toggle')},'play-toggle');
-           button(838,7,167,52,'Reload',()=>{if(direct&&direct.started&&!direct.leaving){startPlayer(direct);return browser.reload()}},'retry-player')
+           button(584,7,123,52,'−10 s',()=>transport('back'),'seek-back');
+           button(724,7,154,52,media.playing&&!media.paused?'Pause':'Play',()=>transport('toggle'),'play-toggle');
+           button(895,7,123,52,'+10 s',()=>transport('forward'),'seek-forward');
+           button(1035,7,150,52,'Reload',reloadPlayer,'retry-player')
        }else if(needsDRM()){
            button(323,7,158,52,'Pointer',startPointer,'pointer');
            button(509,7,502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
        }else if(remote){
            button(323,7,158,52,'Pointer',startPointer,'pointer');
            button(496,7,157,52,'Search',()=>typeField('youtube'),'yt-search','#175247');
-           button(668,7,175,52,media.playing&&!media.paused?'Pause':'Play',()=>browser.mediaAction('toggle'),'yt-play');
+           button(668,7,175,52,media.playing&&!media.paused?'Pause':'Play',()=>transport('toggle'),'yt-play');
            button(858,7,153,52,'Reload',()=>browser.reload(),'yt-reload')
        }
        else button(390,7,260,52,'Return to page',()=>{toolbar=false;index=0},'return-page');
-       button(1027,7,direct?345:153,52,media.muted?'Unmute':sound.reason?'Retry audio':'Audio',()=>media.muted?browser.mediaAction('unmute'):sound.retry(),'audio',sound.reason?'#175247':null);
+       button(direct?1202:1027,7,direct?170:153,52,media.muted?'Unmute':sound.reason?'Retry audio':'Audio',()=>media.muted?browser.mediaAction('unmute'):sound.retry(),'audio',sound.reason?'#175247':null);
        if(remote)button(1193,7,179,52,'Keyboard',()=>{masked=true;typeField('web')},'keyboard');
        else if(!direct)button(1193,7,179,52,'Play / Pause',()=>browser.mediaAction('toggle'),'toggle');
        button(1390,7,186,52,'Full screen',()=>browser.mediaAction('fullscreen'),'full')
@@ -662,7 +841,7 @@ mgu.run({async start(ctx){
         c.circle(x,y,13,'#090a0d');c.circle(x,y,10,'#93ebd4');c.circle(x,y,5,'#090a0d')
     }
     if(full&&showUntil>Date.now()){
-        ['-10s','Play / Pause','+10s','Mute','Exit'].forEach((t,i)=>button(270+i*215,bottom-85,198,62,t,()=>browser.mediaAction(actions[i]),'media'+i,mediaFocus===i?'#175247':null))
+        ['-10s','Play / Pause','+10s','Mute','Exit'].forEach((t,i)=>button(270+i*215,bottom-85,198,62,t,()=>transport(actions[i]),'media'+i,mediaFocus===i?'#175247':null))
     }
     const w=remote||watching||full?pacing.width:1280;
     const h=Math.max(200,Math.min(720,Math.round(area.h*w/area.w)));
@@ -686,11 +865,16 @@ mgu.run({async start(ctx){
     c=ctx.canvas(1600,520).clear('#090a0d');bottom=520+(c.extra||0);targets=[];
     if(!gate.check().allowed){
         text('Entertainment',64,70,36);
-        text('Available when parked',800,235,38,null,'center');
-        text('Waiting for Park and zero speed',800,296,24,'#b3bac5','center')
+        text('Open Entertainment in the foreground',800,235,38,null,'center');
+        text('Playback pauses while the app is in the background',800,296,24,'#b3bac5','center')
     }else if(keyboard)keys();
     else if(screen==='native')drawYouTube(nativeYT,c,bottom,button,text,nativeSurface,()=>typeField('youtube'),back);
     else if(screen==='apps')launchpad();
+    else if(screen==='switching'){
+        text('Opening '+services[which][0]+'…',800,bottom/2,32,'#c3c9d5','center');
+        button(16,7,137,52,'Apps',home,'switch-home')
+    }
+    else if(screen==='phone')phone();
     else if(screen==='wifi')wifi();
     else if(screen==='check')playbackCheck();
     else if(screen==='scan')scanList();

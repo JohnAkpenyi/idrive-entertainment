@@ -22,6 +22,9 @@ function player(m){
             return address===base||(m.feed===2&&address===roots[1]+path)
         }catch(e){return false}
     };
-    return {url:base+query+(m.feed===0?'&player=jw':''),fallback:m.feed===0?base+query+'&player=default':null,matches,number:m.feed+1}
+    // Rebuild both attempts from the original selection, never from a redirected URL.
+    const resume=seconds=>player({feed:m.feed,kind:m.kind,id:m.id,s:m.s,e:m.e,time:Math.floor(seconds)});
+    const primary=m.feed===0?null:player({feed:0,kind:m.kind,id:m.id,s:m.s,e:m.e,time:start});
+    return {primary,resume,url:base+query+(m.feed===0?'&player=jw':''),fallback:m.feed===0?base+query+'&player=default':null,matches,number:m.feed+1}
 }
 module.exports=player;

@@ -5,69 +5,82 @@
       "id": "mgu-browser-engine",
       "kind": "tool",
       "version": "0.1.0",
-      "title": "Browser Chromium engine (experimental)",
+      "title": "Beem-Net engine",
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "artifact": {
         "name": "mgu-browser-engine@0.1.0.tgz",
-        "size": 181048639,
-        "sha256": "0b6a73c964354214262d01f2d9bec2d0ab253cac8d27de04708912e804ef0874",
-        "url": "https://github.com/pllanaio/mgu-browser/releases/download/v0.10.0/mgu-browser-engine%400.1.0.tgz"
+        "size": 172187784,
+        "sha256": "dedbaad6859ddecced0057b66833cb185c5d237149a637b0b8929cce0575e39e",
+        "url": "https://github.com/waliworld/Beem-Net/releases/download/catalog/mgu-browser-engine@0.1.0.tgz"
       },
       "requires": {
         "mgu-deploy": "0.7.17"
       },
       "uninstallable": true,
-      "author": "Leon Pllana"
+      "description": "The Chromium engine Beem-Net shows pages with (about 170 MB)."
     },
     {
       "id": "mgu-browser",
       "kind": "tool",
-      "version": "0.16.1",
-      "title": "Browser runtime (experimental)",
+      "version": "1.6.14",
+      "title": "Beem-Net service",
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "artifact": {
-        "name": "mgu-browser@0.16.1.tgz",
-        "size": 406404,
-        "sha256": "dac91634fe5ff877913b66add4205895a86f90800d48e8a9897c6cd75cf157aa",
-        "url": "https://github.com/pllanaio/mgu-browser/releases/download/v0.16.1/mgu-browser%400.16.1.tgz"
+        "name": "mgu-browser@1.6.14.tgz",
+        "size": 440461,
+        "sha256": "f27a38dc0feabc5fad7d85a1f5c225e9480d8e7c014ff8f7b387850f0e3b0e08",
+        "url": "https://github.com/waliworld/Beem-Net/releases/download/catalog/mgu-browser@1.6.14.tgz"
       },
       "requires": {
         "mgu-browser-engine": "0.1.0",
         "mgu-uplink": "0.7.3",
+        "mgu-deploy": "0.7.17",
+        "beem-net-cdm": "1.0.0"
+      },
+      "uninstallable": true,
+      "description": "The service behind Beem-Net: it runs the browser engine, out of sight, as its own unprivileged user."
+    },
+    {
+      "id": "beem-net-cdm",
+      "kind": "tool",
+      "version": "1.0.0",
+      "title": "Beem-Net protected playback",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "artifact": {
+        "name": "beem-net-cdm@1.0.0.tgz",
+        "size": 17345717,
+        "sha256": "b86e54c38f4d61de74ac96e90933c2d8e3f4963d401fff72fc43e67dcc1278d4"
+      },
+      "requires": {
         "mgu-deploy": "0.7.17"
       },
       "uninstallable": true,
-      "author": "Leon Pllana"
+      "description": "Licensed Widevine module installed with Beem-Net. Reused across browser updates."
     },
     {
       "id": "mgu_browser",
       "kind": "app",
-      "version": "0.16.1",
-      "title": "Browser (experimental)",
-      "description": "Experimental iDrive browser with BMW audio integration and support for an owner-provided CDM; hardware/provider qualification remains required.",
       "mguHmi": [
         "ID7"
       ],
-      "uninstallable": true,
       "requires": {
-        "mgu-browser": "0.16.1",
+        "mgu-browser": "1.6.14",
         "mgu-browser-engine": "0.1.0",
         "mgu-uplink": "0.7.3",
-        "mgu-render": "0.6.11",
-        "mgu-deploy": "0.7.17"
+        "mgu-render": "0.6.33",
+        "mgu-deploy": "0.7.17",
+        "beem-net-cdm": "1.0.0"
       },
-      "artifact": {
-        "name": "mgu_browser@0.16.1.tgz",
-        "size": 1906908,
-        "sha256": "893d78ec509168b6efe922955943aaaa1125a3b07a8cecd00ea4248e4a3ae7ad",
-        "url": "https://github.com/pllanaio/mgu-browser/releases/download/v0.16.1/mgu_browser%400.16.1.tgz"
-      },
-      "author": "Leon Pllana"
+      "uninstallable": true
     }
-  ],
-  "commit": "2db347a87bf7f5cc7a5543c5a5017bd9d3d4a41a"
+  ]
 }

@@ -92,7 +92,7 @@ function build(dir,access,allowed,home,player,openPlayer){
     }
     function open(kind){
         close();const ticket=serial;
-        if(!['tv','movie','sports','recent'].includes(kind))return Promise.reject(Error('Unknown app'));
+        if(!['tv','movie','sports','recent','support'].includes(kind))return Promise.reject(Error('Unknown app'));
         route='/'+crypto.randomBytes(24).toString('hex')+'/';
         return new Promise((resolve,reject)=>{
             server=http.createServer((req,res)=>{
@@ -103,6 +103,12 @@ function build(dir,access,allowed,home,player,openPlayer){
                 }
                 const deny=()=>answer(403,{});
                 if(serial!==ticket||!allowed()||'http://'+req.headers.host!==origin||req.url.indexOf(route)!==0)return deny();
+                if(kind==='support'){
+                    // A trustworthy loopback origin for a local codec probe. No storage, API or external requests.
+                    if(req.method!=='GET'||req.url!==route)return deny();
+                    res.setHeader('Content-Security-Policy',"default-src 'none'");
+                    return answer(200,'<!doctype html><html lang="en"><title>Checking playback</title></html>','text/html; charset=utf-8')
+                }
                 if(req.method==='GET'&&req.url===route)return answer(200,pages[kind],'text/html; charset=utf-8');
                 if(req.method==='GET'&&req.url===route+'control'){
                     if(channel)channel.end();channel=res;

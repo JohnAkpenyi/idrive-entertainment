@@ -1,5 +1,10 @@
 const rpc=async m=>(await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)})).json();
+let historySaved=Promise.resolve();
 function toHost(m){
+ if(m.op==='history'){
+    historySaved=historySaved.then(()=>rpc(m)).catch(()=>{});
+    return
+ }
  rpc(m).catch(()=>({error:'Connection lost. Try again.'})).then(value=>{
    if(m.op==='fetch')receive(m.request,value);
    else if(['catalogue','list','detail'].includes(m.op))handle(m.request,value)
@@ -46,10 +51,37 @@ new MutationObserver(()=>{
  currentPlayer=frame;
  toHost({op:'player',active:!!frame});
 }).observe(document.body,{subtree:true,childList:true});
+// Local lists scroll without queuing wheel events in front of the next tap.
+let snapping=null,snapTimer;
+function swipe({x,y,dx,dy}){
+ if(window.isPicking()){window.scrollPicker(dy);return}
+ if(window.isTyping())return;
+ const at=document.elementFromPoint(x,y);
+ if(!at)return;
+ if(dx){
+    const row=at.closest('.row');
+    if(!row)return;
+    if(snapping!==row){
+       if(snapping)snapping.style.scrollSnapType='';
+       snapping=row;row.style.scrollSnapType='none'
+    }
+    row.scrollLeft+=dx;
+    clearTimeout(snapTimer);
+    snapTimer=setTimeout(()=>{row.style.scrollSnapType='';snapping=null},160)
+ }else{
+    const list=at.closest('#sportsGrid,.list');
+    (list||document.scrollingElement).scrollTop+=dy
+ }
+}
 const commands=new EventSource('control');
 commands.onmessage=evt=>{
  const action=JSON.parse(evt.data);
- if(action && action.type==='progress'){if(typeof videoTick==='function')videoTick(action.t,action.d,action.ended,action.paused);return}
+ if(action&&action.type==='swipe'){swipe(action);return}
+ if(action && action.type==='progress'){
+    if(typeof videoTick==='function')videoTick(action.t,action.d,action.ended,action.paused);
+    if(action.home)historySaved.then(()=>toHost({op:'home'}));
+    return
+ }
  if(action==='back'){
     const typing=window.isTyping();
     if(!window.dismissInput?.())back();
@@ -61,6 +93,14 @@ commands.onmessage=evt=>{
     else if(!window.isPicking()&&typeof switchPage==='function'&&!active){
        const field=document.getElementById('search');
        if(field){field.focus();field.click()}else switchPage('search')
+    }
+    return
+ }
+ if(action==='primary'){
+    if(typeof active!=='undefined'&&active&&active.direct){
+        active.feed=source=0;
+        const select=document.querySelector('#tools select');
+        if(select)select.value='0'
     }
     return
  }

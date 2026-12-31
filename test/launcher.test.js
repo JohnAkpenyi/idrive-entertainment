@@ -89,5 +89,5 @@ test('YouTube and shared catalogue profiles stay stable on both platforms',()=>{
  assert.match(swift,/"youtube":2/);
  assert.match(swift,/\["movie","tv","recent"\]\.contains\(id\)/);
  assert.match(js,/sessions.prepare\(browser,active\)/);
- assert.match(js,/browser.start\(url,\{restore:false\}\)/);
+ assert.match(js,/browser.start\(url,\{restore:false,viewport:\{width,height,zoom:100\}\}\)/);
 });

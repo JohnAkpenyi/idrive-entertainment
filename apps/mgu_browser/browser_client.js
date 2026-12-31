@@ -4,13 +4,17 @@ const net=require('net'),EventEmitter=require('events'),Channel=require('./ipc_p
 class BrowserClient extends EventEmitter {
     constructor(options){
         super();this.gate=options.gate;this.uploadPending=options.uploadPending;this.channel=null;this.child=null;this.pending=new Map();this.next=0;this.generation=1;this.lastAllowed=false;
-        this.socketPath=options.socketPath||(process.env.MGU_EMULATOR_MODE==='1'&&process.env.MGU_BROWSER_SOCKET)||'/var/opt/mgu-browser/data/backend.sock';
+        this.socketPath=options.socketPath||(process.env.MGU_EMULATOR_MODE==='1'&&process.env.MGU_BROWSER_SOCKET);
         this.connect();this.timer=setInterval(()=>this.state(),300);
         this.gate.onBlock=reason=>{this.cancelController();this.generation++;this.child=null;this.emit('blocked',reason);this.state();};
     }
     connect(){
-        const socket=net.createConnection(this.socketPath);let connected=false;
-        socket.on('error',e=>{this.emit('diagnostic','Browser connection '+e.code);});socket.on('connect',()=>{connected=true;this.cancelController();this.surface=null;this.channel=new Channel(socket);this.channel.on('json',m=>this.receive(m));this.channel.on('frame',b=>this.frame(b));this.state();});
+        // Beem-Net starts on demand via the Store socket. Resolve it again
+        // on reconnect since Deploy can switch versions during an update.
+        const listener='/run/mgu-browser-backend.sock';
+        const address=this.socketPath||(require('fs').existsSync(listener)?listener:'/var/opt/mgu-browser/data/backend.sock');
+        const socket=net.createConnection(address);let connected=false;
+        socket.on('error',e=>{this.emit('diagnostic','Browser connection '+e.code);});socket.on('connect',()=>{if(this.closed)return socket.destroy();connected=true;this.cancelController();this.surface=null;this.channel=new Channel(socket);this.channel.on('json',m=>this.receive(m));this.channel.on('frame',b=>this.frame(b));this.state();});
         socket.once('close',()=>{
             this.cancelController();this.channel=null;this.child=null;this.surface=null;this.controllerFullscreen=undefined;this.scrollRest=0;
             this.pending.forEach(p=>{clearTimeout(p.timer);p.reject(new Error('Browser service disconnected'));});this.pending.clear();
@@ -24,7 +28,7 @@ class BrowserClient extends EventEmitter {
     state(){
         const allowed=this.gate.check().allowed;
         if(allowed!==this.lastAllowed){this.cancelController();this.generation++;this.lastAllowed=allowed;if(!allowed){this.child=null;this.emit('blocked','Browser is in the background');}}
-        if(this.channel)this.channel.json({op:'state',allowed,generation:this.generation,frames:2});
+        if(this.channel)this.channel.json({op:'state',allowed,generation:this.generation,frames:2,frameRects:true});
     }
     receive(m){
         if(m.id){const p=this.pending.get(m.id);if(p){clearTimeout(p.timer);this.pending.delete(m.id);m.error?p.reject(new Error(m.error)):p.resolve(m.result||{});}return;}
@@ -48,17 +52,25 @@ class BrowserClient extends EventEmitter {
             this.emit('frame',{width:lw,height:lh,rgba:this.surface.rgba,dirty:{y:0,rows:lh}});return;
         }
         if(b.length<20)return;
-        const w=b.readUInt32LE(4),h=b.readUInt32LE(8),y=b.readUInt32LE(12),rows=b.readUInt32LE(16);
-        if(w>1280||h>720||!w||!h||!rows||y+rows>h||b.length!==20+w*rows*4)return;
-        const s=this.surface,full=y===0&&rows===h;
-        const dirty=pixelBand.band(s,b,w,h,y,rows);
-        if(full){this.surface={width:w,height:h,generation:this.generation,rgba:b.slice(20)};}
+        // Beem-Net packs only the changed columns in rectangular updates.
+        const w=lw,h=lh,field=b.readUInt32LE(12),rows=b.readUInt32LE(16);
+        const rect=field>=0x80000000, y=field&0x7fffffff, header=rect?28:20;
+        if(b.length<header)return;
+        const x=rect?b.readUInt32LE(20):0,width=rect?b.readUInt32LE(24):w;
+        if(w>1280||h>720||!w||!h||!rows||!width||x+width>w||y+rows>h||b.length!==header+width*rows*4)return;
+        const s=this.surface,full=x===0&&width===w&&y===0&&rows===h;
+        const dirty=rect?{x,width,y,rows}:pixelBand.band(s,b,w,h,y,rows);
+        if(full){this.surface={width:w,height:h,generation:this.generation,rgba:b.slice(header)};}
         else if(!s||s.width!==w||s.height!==h||s.generation!==this.generation){this.keyframe();return;}
         else{
             // A socket write can still reference the old surface. Never
             // patch it in place while renderd is reading those bytes.
             if(this.uploadPending&&this.uploadPending())s.rgba=Buffer.from(s.rgba);
-            b.copy(s.rgba,y*w*4,20);
+            if(width===w)b.copy(s.rgba,y*w*4,header);
+            else for(let r=0;r<rows;r++){
+                const start=header+r*width*4;
+                b.copy(s.rgba,((y+r)*w+x)*4,start,start+width*4);
+            }
         }
         this.emit('frame',{width:w,height:h,rgba:this.surface.rgba,dirty});
     }
@@ -151,10 +163,16 @@ class BrowserClient extends EventEmitter {
     focusPage(delta){return this.controller('pageFocus',delta,'page');}pressPage(){return this.controller('pagePress',null,'page');}leavePage(){this.cancelController();return this.request('pageLeave');}
     focusMedia(delta){return this.controller('mediaFocus',delta,'media');}pressMedia(){return this.controller('mediaPress',null,'media');}
     mediaAction(action){if(action==='fullscreen'||action==='exit')this.cancelController();return this.request('mediaAction',{action});}
-    setLocale(locale){return this.request('locale',{locale});}
+    setLocale(locale){return this.request('locale',{locale,tablet:false});}
     wifiStatus(){return this.request('wifiStatus');}wifiConnect(ssid,password){return this.request('wifiConnect',{ssid,password});}wifiReconnect(){return this.request('wifiReconnect');}
     wifiScan(){return this.request('wifiScan');}
     stop(reason){this.cancelController();this.child=null;this.emit('blocked',reason||'Browser closed');return this.request('stop').catch(()=>{});}
-    destroy(){this.cancelController();this.closed=true;clearInterval(this.timer);clearTimeout(this.retry);if(this.channel)this.channel.socket.destroy();}
+    destroy(){
+        this.cancelController();this.closed=true;clearInterval(this.timer);clearTimeout(this.retry);
+        if(this.channel){
+            this.channel.json({id:++this.next,op:'stop',exit:true});
+            this.channel.socket.end();
+        }
+    }
 }
 module.exports=BrowserClient;

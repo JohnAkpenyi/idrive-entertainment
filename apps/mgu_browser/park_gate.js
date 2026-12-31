@@ -1,5 +1,10 @@
 'use strict';
-// No demo fallback or user override. Time comes from a monotonic clock.
+// Foreground-only gate. The parked-only lock is disabled for now: playback
+// works whenever the app is visible and in the foreground, moving or not,
+// and the launcher header is marked with a moving-test badge. Vehicle
+// signals are still recorded but not enforced. Restore the Park and
+// zero-speed checks before returning to a parked-only release.
+// Time still comes from a monotonic clock.
 class ParkGate {
     constructor(clock, options) {
         this.clock = clock || (() => { const t=process.hrtime();return t[0]*1000+t[1]/1e6; });
@@ -20,24 +25,17 @@ class ParkGate {
     }
     unavailable() { this.speed=null;this.gear=null;this.since=null;return this.check(); }
     reason() {
-        const now=this.clock();
         if (!this.visible) return 'Browser is in the background';
-        if (this.speed === null || this.gear === null) return 'Waiting for Park and zero speed';
-        // Speed has a getter and is refreshed. This firmware's gear field is
-        // notify-only; its last event remains current while the provider is
-        // available. The caller invalidates BOTH fields on provider loss.
-        if (now-this.speedAt < 0 || now-this.speedAt > this.maxAge) return 'Vehicle signal expired';
-        if (this.speed !== 0 || this.gear !== 'P') return 'Available only when parked';
         return null;
     }
     check() {
         const now=this.clock(),why=this.reason();
         if (why) this.since=null;
         else if (this.since === null) this.since=now;
-        const allowed=!why && now-this.since >= this.settle;
+        const allowed=!why;
         const block=this.wasAllowed&&!allowed;this.wasAllowed=allowed;
-        if (block && this.onBlock) this.onBlock(why || 'Confirming Park');
-        return {allowed,reason:why || (allowed ? null : 'Confirming Park')};
+        if (block && this.onBlock) this.onBlock(why || '');
+        return {allowed,reason:why};
     }
 }
 module.exports=ParkGate;

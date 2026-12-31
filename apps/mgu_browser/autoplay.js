@@ -14,13 +14,20 @@ module.exports=function autoplay(play,allowed){
             timer=null;
             if(sequence!==id||Date.now()>deadline||!allowed()||!state.playerMode||!state.paused)return;
             busy=true;attempt++;
-            try{await play();if(sequence===id)stop()}
+            try{
+                await play();
+                if(sequence!==id)return;
+                // A site can pause again while initialising the player.
+                // Retry only during the opening second, never after a gesture.
+                if(!Number.isFinite(state.currentTime)||state.currentTime>=1)return stop();
+                busy=false;schedule()
+            }
             catch(e){if(sequence===id){busy=false;schedule()}}
         },[state.duration>0?350:1200,2200,4500][attempt])
     }
     function media(s){
         if(!deadline)return;
-        if(s.ended||(s.playing&&(!Number.isFinite(s.currentTime)||s.currentTime>0))||Date.now()>deadline)return stop();
+        if(s.ended||(s.playing&&(!Number.isFinite(s.currentTime)||s.currentTime>=1))||Date.now()>deadline)return stop();
         state=s;schedule()
     }
     return {start,stop,media}

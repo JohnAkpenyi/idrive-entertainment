@@ -425,18 +425,27 @@ function playerURL(m,s,e,feed,t){
  else if(feed===4)url.searchParams.set('autoPlay','true');
  return url
 }
+function needsPrimary(a,failed){
+ // A source choice, cancellation or mid-film error should never restart the film.
+ return !!(failed&&a.direct&&a.feed!==0&&!a.last&&!a.advanced)
+}
 function showStreams(failed){
  const a=active;if(!a||!a.direct)return;
+ if(needsPrimary(a,failed)){
+   watch(a.m,a.s,a.e,0,true);
+   return
+ }
  clearTimeout(hideTimer);
  const hint=$('hint');hint.replaceChildren();
  hint.append(el('p',failed?'Player unavailable. Choose another stream.':'Choose a stream or retry this player.'));
  hint.append(btn('Retry stream '+(a.feed+1),()=>watch(a.m,a.s,a.e,a.feed,true),'white'));
+ if(a.feed>=4)hint.append(btn('Try embedded player',()=>watch(a.m,a.s,a.e,a.feed,false),'soft'));
  $('tools').classList.remove('hide');
  const select=$('tools').querySelector('select');
  select.focus({preventScroll:true});
  select.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
 }
-function watch(m,s=1,e=1,feed=0,direct=feed<3){
+function watch(m,s=1,e=1,feed=0,direct=true){
  if(!Number.isInteger(feed)||!feeds[feed]){feed=0;direct=true}
  if(active)stopPlayer(false);
  cancelDeferred();

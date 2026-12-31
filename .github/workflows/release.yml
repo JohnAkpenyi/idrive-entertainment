@@ -19,6 +19,7 @@ jobs:
         run: |
           python3 tools/build.py --github "$GITHUB_REPOSITORY" --out dist
           node --test test/*.test.js
+          python3 test/beem_packaging.py
           python3 tools/verify_release.py dist
       - name: Publish release assets and then the catalogue
         env:
@@ -36,7 +37,7 @@ jobs:
           catalog=json.loads(path.read_text())
           entries=json.loads(Path(sys.argv[1]).read_text())['assets']
           for c in catalog['components']:
-              if c['id'] not in ('mgu_browser','entertainment-yt'):
+              if c['id'] not in ('mgu_browser','entertainment-yt','mgu-browser'):
                   continue
               info=c['artifact']
               entry=next(x for x in entries if x['name']==info['name'])

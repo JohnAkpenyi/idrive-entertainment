@@ -15,7 +15,7 @@ module.exports=function drawNative(p,c,h,button,text,surface,search,back){
     if(p.view==='player'){
         if(p.picture)surface.draw(c,h);
         else text('Starting video…',800,h/2,32,muted,'center');
-        if(p.state==='playing'&&p.picture&&p.now()>p.shown&&!p.buffering){
+        if(!p.timelineVisible()){
             c.target(0,0,1600,h,()=>{p.shown=p.now()+3500},'native-show');return
         }
         c.roundRect(26,8,1548,80,16,'#10141d');

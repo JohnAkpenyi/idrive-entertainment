@@ -63,3 +63,94 @@ test('local check keeps only three attempts and counts browser updates during pl
     assert.equal(c.rate(c.rows[0]),'20 fps');assert.equal(c.rows[1].state,'Could not start');
     c.clear();assert.deepEqual(c.rows,[])
 });
+
+test('a resolved play call with no motion gets bounded retries until progress or a gesture',async t=>{
+    t.mock.timers.enable({apis:['setTimeout']});
+    let count=0;
+    const a=require('../apps/mgu_browser/autoplay')(async()=>{count++},()=>true);
+    const paused={playerMode:true,paused:true,currentTime:0,duration:19};
+    const tick=async ms=>{t.mock.timers.tick(ms);await new Promise(r=>setImmediate(r))};
+    a.start();a.media(paused);await tick(400);
+    a.media({...paused,currentTime:.3});await tick(2300);assert.equal(count,2);
+    a.media({...paused,paused:false,playing:true,currentTime:1.2});
+    a.media(paused);await tick(5000);assert.equal(count,2);
+    a.start();a.media(paused);await tick(400);a.stop();await tick(5000);assert.equal(count,3);
+    a.start();a.media(paused);await tick(400);await tick(2300);await tick(4600);await tick(5000);
+    assert.equal(count,6)
+});
+test('an incomplete secure probe does not misreport missing Widevine',()=>{
+    const status=require('../apps/mgu_browser/playback');
+    const probe=state=>status({secure:true,widevine:false,drm:{configuration:'no-cdm',state}});
+    for(const state of ['timed-out','not-tested'])assert.equal(status.warning(probe(state)),'');
+    assert.match(status.warning(probe('unavailable')),/Protected titles cannot play/);
+    assert.equal(status.label(status({widevine:true,drm:{configuration:'no-cdm'}})),'Widevine detected');
+    assert.equal(status.warning(status({secure:false,drm:{configuration:'no-cdm'}})),'')
+});
+test('Netflix samples exclude long pauses and keep no title or account data',()=>{
+    const c=new Check();
+    c.begin('netflix');
+    assert.equal(c.active.name,'Netflix');
+    c.sample({playerMode:true,currentTime:0,playing:true,title:'private'});
+    assert.equal(c.active.state,'Player loaded');
+    c.sample({playing:true,currentTime:1});
+    for(let i=0;i<=30;i++)c.frame(i*50,960);
+    c.sample({playing:false,paused:true,currentTime:2});c.frame(5000,960);
+    c.sample({playing:true,currentTime:3});
+    for(let i=0;i<=30;i++)c.frame(55000+i*50,960);
+    assert.equal(c.rate(c.active),'20 fps');assert(!JSON.stringify(c.rows).includes('private'))
+});
+test('reloading the active film or episode keeps both players on the selected title and time',()=>{
+    for(const kind of ['movie','tv']){
+        const initial=player({feed:0,id:47,kind,s:4,e:10,time:54});
+        const next=initial.resume(357.8);
+        for(const url of [next.url,next.fallback]){
+            assert(initial.matches(url));
+            assert.equal(new URL(url).searchParams.get('startAt'),'357');
+        }
+        assert.equal(new URL(initial.url).searchParams.get('startAt'),'54')
+    }
+});
+test('only a confirmed unsupported key system triggers the phone screen',()=>{
+    const unavailable=require('../apps/mgu_browser/playback').unavailable;
+    const r={secure:true,widevine:false,drm:{state:'unavailable',error:'NotSupportedError'}};
+    assert(unavailable(r));
+    for(const result of [null,{}, {...r,secure:false},{...r,widevine:true},{...r,drm:{...r.drm,recognized:true}},
+        {...r,drm:{...r.drm,error:'SecurityError'}},{...r,drm:{...r.drm,state:'timed-out'}}])assert(!unavailable(result))
+});
+test('local probe has no catalogue, browser controls or access to personal data',async()=>{
+    let allowed=true;
+    const lib=require('../apps/mgu_browser/library')('.',{},()=>allowed,()=>assert.fail());
+    try{
+        const url=await lib.open('support'),res=await fetch(url);
+        assert.equal(res.status,200);
+        assert.equal(res.headers.get('content-security-policy'),"default-src 'none'");
+        assert.doesNotMatch(await res.text(),/script|iframe|https?:/i);
+        for(const path of ['control','api'])assert.equal((await fetch(url+path)).status,403);
+        allowed=false;assert.equal((await fetch(url)).status,403)
+    }finally{lib.close()}
+});
+test('only failed alternate starts fall back once, with the same episode',()=>{
+    const html=require('../apps/mgu_browser/pages').tv;
+    const snippet=html.slice(html.indexOf('function needsPrimary('),html.indexOf('function watch('));
+    const first={id:85,type:'tv'},args=[],ctx={active:{m:first,s:4,e:9,feed:4,direct:true,last:0},watch:(...v)=>args.push(v)};
+    require('node:vm').runInNewContext(snippet,ctx);
+    ctx.showStreams(true);assert.deepEqual(args[0],[first,4,9,0,true]);
+    assert(!ctx.needsPrimary(ctx.active,false));
+    for(const override of [{feed:0},{direct:false},{last:123},{advanced:true}])
+        assert(!ctx.needsPrimary({...ctx.active,...override},true))
+});
+test('all alternate sources retry the same title and timestamp once on the primary player',()=>{
+    for(const kind of ['movie','tv']){
+        const selection={kind,id:85077,s:2,e:5,time:83};
+        const first=player({...selection,feed:0});
+        assert.equal(first.primary,null);
+        for(const feed of [1,2,4,6,7,8]){
+            const other=player({...selection,feed});
+            assert.equal(other.primary.url,first.url);
+            assert.equal(other.primary.fallback,first.fallback);
+            assert.equal(other.primary.primary,null);
+            assert(!other.primary.matches(other.url));
+            assert(!other.primary.matches('https://example.org'));
+        }
+    }
+});

@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Beem-Net browser service
+
+[Beem-Net 1.6.14](https://github.com/waliworld/Beem-Net/tree/d3828f4a6e44144e8c6685cec795994a90933010) uses the MIT licence in LICENSE.browser. See [upstream notices](https://github.com/waliworld/Beem-Net/blob/d3828f4a6e44144e8c6685cec795994a90933010/THIRD_PARTY_NOTICES.md) and [local packaging changes](BEEM-NET.md). Separate licences apply to the engine and any independently provisioned content decryption module.
+
 Original MGU Browser code is MIT licensed (see `LICENSE`). Dependencies retain
 their own terms; the MIT grant does not relicense fonts, libraries or the BMW SDK.
 

@@ -42,6 +42,7 @@
     return true
   }
   window.dismissInput=close;
+  window.scrollPicker=dy=>{if(picker&&panel)panel.scrollTop+=dy};
   window.dialSubmit=()=>{
     if(!field||!rows.length)return;
     y=rows.length-1;x=rows[y].length-1;highlight()
@@ -95,6 +96,8 @@
     close();if(target)target.focus();else f.blur()
   }
   function draw(){
+    // Keep the input focused when a finger lands between keys.
+    panel.onmousedown=e=>e.preventDefault();
     panel.replaceChildren();rows=[];
     const letters=shift?['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']:['qwertyuiop','asdfghjkl','zxcvbnm'];
     const marks=shift?['~`|•£€¥^°','{}[]<>\\','+=_%;:']:['!@#$%&*()','-_=+/?:"\'','.,;:~#'];
@@ -189,6 +192,8 @@
   },true);
   addEventListener('wheel',e=>{
     if(!field&&!picker)return;
+    // Dragging a long stream or season menu scrolls it directly.
+    if(picker&&e.target===host)return;
     const d=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
     e.preventDefault();e.stopImmediatePropagation();
     if(Math.abs(d)>1&&Date.now()-lastWheel>120){change(Math.sign(d),0);lastWheel=Date.now()}

@@ -1,10 +1,12 @@
 # Entertainment for iDrive 7
 
+**2.1.0 local preview** · [Beem-Net integration, tests and licensing](BEEM-NET.md). This preview is available locally only.
+
 An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, YouTube and Sports. The second opens History, Netflix, Prime Video and Disney+. History opens the shared movie and episode list with one-press resume for unfinished titles. Tilt the dial up or down to move within a column. Tilt up from the first row to reach **Wi-Fi** in the header. Press to change networks or tilt down to return to the grid.
 
 **One Browser slot.** The runtime expects the registered `mgu_browser` application. This edition uses that identity. Avoid installing a competing Browser source or replacing an existing Browser installation without first checking its data and version. The Store may show the same version as already installed.
 
-## Add this repository in the car
+## GitHub installation after a release
 
 1. In MGU Store, open **Sources → Add source**. Enter `JohnAkpenyi/idrive-entertainment`. This public source works without a GitHub account or token.
 2. Choose **Releases** and check for updates. Keep the official Store source enabled for shared tools.
@@ -15,7 +17,7 @@ An experimental, parked-only edition of [MGU Browser](https://github.com/pllanai
 
 Choose **Sports** for the Sports API key, or **Movies** or **TV Shows** for the shared 32-character TMDB v3 API key. Use the dial or touch to type into the masked field. Select **Save and open** to launch the chosen app. The pop-up checks the format. The service checks access when the app loads. **Cancel** discards the entry. To change a key later, open **Wi-Fi → Library access** and select the corresponding service.
 
-## Native YouTube in 2.0.0
+## Native YouTube
 
 **Existing installs** — In MGU Store, open **Settings → Check now**, then **Installed → Entertainment → Update**. Keep the source set to Releases. To opt in, install the separate **Entertainment YouTube** tool from the same source. Accept its listed dependencies and follow any restart prompt while parked. There is no second launcher tile.
 
@@ -37,13 +39,13 @@ The YouTube website opens at 800 pixels wide and can drop to 704 during sustaine
 
 For movies and episodes the launcher prefers a saved source and can reuse a source with recorded progress for another title of the same type. Otherwise Stream 1 uses [the provider’s JW Player option](https://vidlink.pro/) first. With no advancing playback for 16 seconds at startup, it tries the standard player in the same tab. A second timeout returns to the picker. Other direct sources get one attempt. Choose **Change** at any time. A saved position is requested where supported.
 
-In a desktop Chrome test JW Player advanced through the test film. The desktop simulation of the BMW runtime stalled on the same title. No live movie or episode provider has been verified on a physical head unit. Performance and availability can vary with the connection, title and site.
+In the Mac simulator, the built-in Chrome graphics defaults allowed the test film and TV episode to play. In Stream 1, Reload uses the last reported playback position. Use the 10-second buttons to jump back or forward. No live movie or episode provider has been verified on a physical head unit. Performance and availability can vary with the connection, title and site.
 
 ## Streaming compatibility
 
-The iDrive browser checks protected video support when Netflix, Prime Video or Disney+ opens. The toolbar shows the result and lets you check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
+The app checks Widevine on an empty local page before opening Netflix, Prime Video or Disney+. When the browser reports that it cannot use Widevine, a QR code opens the official homepage on your phone. It includes no credentials. Playback stays on the phone. Choose **Browse website** to open the site on iDrive or **Check again** to repeat the local test. The toolbar shows the result and lets you check again. The playback check records Netflix watch-page activity separately from the Widevine capability test. No account, title or URL is saved in this check. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
 
-For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Netflix, Prime Video and Disney+.
+For the separate Apple silicon launcher, see [macOS](macOS/README.md). That separate launcher uses Safari for Netflix, Prime Video and Disney+. The Beem-Net simulator uses Chrome.
 
 ## Remembering sign-ins
 
@@ -60,6 +62,12 @@ The workflow builds a credential-free Store package from main and updates the ca
 - Save the iPhone Personal Hotspot in **MGU Store → Settings → Wi-Fi**. Select Wi-Fi as the preferred connection if available. You can keep multiple hotspots saved in MGU Store. The Store controls network priority and fallback.
 - The app has **Wi-Fi → Choose network**, manual network entry, reconnect and an HTTPS check. A scan can enable Wi-Fi. The app reuses an active uplink and requests a saved-network retry when offline. A wireless CarPlay pairing alone does not configure Personal Hotspot.
 - Select another secured network and enter its password. The app waits for the requested name and checks HTTPS. If you select a different saved network you may need to enter the password again. To reuse its saved password directly or join open Wi-Fi, choose that network in **MGU Store → Settings → Wi-Fi**. The Browser connection interface accepts 8 to 63 printable ASCII password characters. Wi-Fi names can contain up to 32 UTF-8 bytes.
+
+### Using a touchscreen
+
+On supported iDrive 7 displays, tap an app or Wi-Fi directly. Swipe sideways through movie and TV rows and vertically through lists. Tap Search to type on the screen. You can switch between touch and the controller without changing settings.
+
+Tap a full-screen browser video to reveal playback controls. Tap Exit to return to the page. With the optional native YouTube player, tap to show the controls and tap or drag along the timeline to seek when the duration is known. Third-party players control their own page buttons.
 
 ### Using iDrive without a touchscreen
 
@@ -85,7 +93,7 @@ Use only while parked. The launcher requires a visible, focused app, Park and th
 
 Runtime support depends on the head unit, codecs, DRM, service sign-in rules and provider availability. There is no bundled CDM. Website sessions use the Browser runtime's profile storage where supported. Sign out on shared vehicles. For silent video, select **Unmute** if shown. If another app is using the media route, pause it and select **Audio** to reconnect. The app retries brief audio interruptions and leaves existing connections in place.
 
-Movies and TV Shows open Streams 1–3 directly inside the BMW browser because some players refuse embedded frames. Select **Change** to switch streams. Streams 5, 7, 8 and 9 start in restricted frames. Slots 4 and 6 were retired. Saved numbers are unchanged. Choose **Open player** if the provider refuses to load. Sports keeps its restricted frame. Direct players use a separate internal tab, with the catalogue kept in the background. The launcher closes new pop-up tabs and checks the selected player address. It cannot remove all overlays inside a site.
+Movies and TV Shows open the selected stream in an app-controlled tab. Select **Change** to switch streams. If an alternate fails before playback starts, the app tries Stream 1 for the same title, season, episode and saved position. Stream 1 never switches back automatically. You can still try the restricted frame for Streams 5, 7, 8 and 9 from the stream controls. Slots 4 and 6 were retired. Saved numbers are unchanged. Sports keeps its restricted frame. Direct players use a separate internal tab, with the catalogue kept in the background. The launcher closes new pop-up tabs and checks the selected player address. It cannot remove all overlays inside a site.
 
 The app requests British English for the browser and catalogue. Account preferences and individual websites can override it. Select **Search** to use the on-screen keyboard and choose **Search** to see results. Players request autoplay. In-player advertising, manual play requirements and regional availability remain provider-controlled.
 
@@ -99,9 +107,11 @@ Use Docker with linux/amd64 support, Make, a C++ compiler, Node 22 and Python 3.
 make -C native/ytdec target VERSION=entertainment-0.1.0
 python3 tools/build.py --github example/idrive-entertainment --out dist
 node --test test/*.test.js
+python3 test/beem_packaging.py
+python3 tools/verify_release.py dist
 ```
 
-The example only generates local files. Change the example owner for a real release. The build verifies a pinned [iDrive 7 kit](https://github.com/cauliflowermossgrape/idrive7-apps) archive and omits the temporary SDK placeholder. To create a USB catalogue with your own keys entered later, place the two unchanged tool archives specified in `tools/upstream.json` in a local directory and use `python3 tools/build.py --usb /path/to/archives --out USB/mgu-repo`. It verifies sizes and SHA-256 before copying.
+The example only generates local files. Change the example owner for a real release. The build verifies a pinned [iDrive 7 kit](https://github.com/cauliflowermossgrape/idrive7-apps) archive and omits the temporary SDK placeholder. To create a USB catalogue with your own keys entered later, place the original mgu-browser and mgu-browser-engine archives specified in `tools/upstream.json` in a local directory and use `python3 tools/build.py --usb /path/to/archives --out USB/mgu-repo`. It verifies sizes and SHA-256 before copying.
 
 This edition changes the launcher, parking checks, service navigation, media controls, network screens, account setup and audio handling. Browser code and kit retain their respective MIT notices in LICENSE.browser and LICENSE.kit. The font atlases retain the Ubuntu Font Licence under assets/ui-fonts. See UPSTREAM_NOTICES.md for the original project's notices. Brand names and marks belong to their owners. This project is independent of BMW and the named services.
 

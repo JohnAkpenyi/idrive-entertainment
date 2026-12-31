@@ -14,3 +14,7 @@ recent.json
 MenuPreview.png
 *.log
 native/ytdec/build/
+
+WidevineCdm/
+libwidevinecdm.so
+beem-net-cdm*/
