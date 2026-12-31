@@ -13,3 +13,4 @@ recent.json
 *.bin
 MenuPreview.png
 *.log
+native/ytdec/build/

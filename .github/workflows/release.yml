@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Build the separate ID7 video decoder
+        run: make -C native/ytdec target VERSION=entertainment-0.1.0
       - name: Check and package the frontend
         run: |
           python3 tools/build.py --github "$GITHUB_REPOSITORY" --out dist
@@ -31,10 +33,15 @@ jobs:
           import json,os,sys
           path=Path('dist/catalog.json')
           catalog=json.loads(path.read_text())
-          info=catalog['components'][-1]['artifact']
-          entry=next(x for x in json.loads(Path(sys.argv[1]).read_text())['assets'] if x['name']==info['name'])
-          assert entry['size']==info['size']
-          info['url']=entry['url'] if os.environ['PRIVATE']=='true' else entry['browser_download_url']
+          entries=json.loads(Path(sys.argv[1]).read_text())['assets']
+          for c in catalog['components']:
+              if c['id'] not in ('mgu_browser','entertainment-yt'):
+                  continue
+              info=c['artifact']
+              entry=next(x for x in entries if x['name']==info['name'])
+              assert entry['size']==info['size']
+              assert entry['digest']=='sha256:'+info['sha256']
+              info['url']=entry['url'] if os.environ['PRIVATE']=='true' else entry['browser_download_url']
           path.write_text(json.dumps(catalog,indent=2)+'\n')
           PY
           gh release upload catalog dist/catalog.json --clobber

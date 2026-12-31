@@ -40,5 +40,8 @@ def main():
     url=artifact.name if args.usb else 'https://github.com/'+args.github+'/releases/download/catalog/'+artifact.name.replace('@','%40')
     app.update(title='Entertainment',description=spec['description'],author='Entertainment edition · Based on MGU Browser by Leon Pllana',
                version=spec['version'],artifact=dict(name=artifact.name,url=url,size=artifact.stat().st_size,sha256=sha(artifact)))
+    from native_package import package
+    base=url.rsplit('/',1)[0]+'/' if args.github else ''
+    catalog['components'][-1:-1]=package(out,base)
     (out/'catalog.json').write_text(json.dumps(catalog,indent=2,ensure_ascii=False)+'\n')
 if __name__=='__main__':main()

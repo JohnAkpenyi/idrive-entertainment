@@ -1,8 +1,8 @@
 {
   "id": "mgu_browser",
   "title": "Entertainment",
-  "description": "Entertainment edition of MGU Browser for parked iDrive 7 systems",
-  "version": "0.16.11",
+  "description": "Parked iDrive 7 launcher. Install Entertainment YouTube for native video or use the browser.",
+  "version": "2.0.0",
   "vendor": "custom",
   "loggingId": "OA9B",
   "maxDiskUsage": 268435456,

@@ -66,3 +66,7 @@ notices beside its atlases. These are not BMW fonts; MIT does not replace UFL.
   original license retained beside it. No Shaka bundle is committed here.
 - Sintel/Shaka demo content and public test license server: remote test resources,
   not redistributed by this repository.
+
+## Optional native playback service
+
+The separate Entertainment YouTube service is derived from JustAnotherPU's RideTube, GPL-3.0-or-later. See [native source and changes](native/README.md), [licence](native/LICENSE) and [attributions](native/THIRD_PARTY_LICENSES). The renderer-facing client is independently implemented for the Entertainment launcher.

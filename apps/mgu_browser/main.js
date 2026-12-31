@@ -65,7 +65,27 @@ mgu.run({async start(ctx){
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
  function mode(name,i){cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
  function release(){return sound.stop()}
+ const nativeSurface=require('./native_surface')(display);
+ const drawYouTube=require('./native_youtube_ui');
+ const nativeYT=new (require('./native_youtube'))({
+    allowed:()=>screen==='native'&&gate.check().allowed,
+    drop:()=>{nativeSurface.drop();check.stop()},
+    sync:nativeSurface.sync,
+    image:(i,w,h,data)=>record.setImage(901+i,w,h,data),
+    fail:()=>check.fail(),
+    begin:()=>{check.begin(0);check.active.name='YouTube · Native'},
+    progress:p=>{if(p.picture)check.sample({currentTime:p.elapsed/1000,playing:p.state==='playing'&&p.picture,paused:p.state==='paused'})},
+    focus:i=>{index=i;targets=[];display.focusKey=null},first:()=>nativeYT.signed?8:6,
+    note,home,
+    browser:(id,q)=>{
+        if(screen!=='native'||!gate.check().allowed)return;
+        mode('apps',2);
+        const url=id?'https://m.youtube.com/watch?v='+id+'&hl=en-GB':youtube.search(q);
+        return safe(()=>launch(2,url||services[2][1]))
+    }
+ });
  function reset(){
+    if(screen==='native')nativeYT.close();
     check.stop();
     clearTimeout(probeTimer);probeId++;playback='';
     startup.stop();clearTimeout(closingTimer);direct=null;localTab=popup=failure='';
@@ -103,6 +123,7 @@ mgu.run({async start(ctx){
     if(cursor){cursor=null;return}
     if(dialog){closeAccess();return}
     if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
+    if(screen==='native')return nativeYT.back();
     if(screen==='web'){
         if(media.fullscreen)return safe(()=>browser.mediaAction('exit'));
         if(direct)return leavePlayer('back');
@@ -122,6 +143,7 @@ mgu.run({async start(ctx){
     if(purpose==='youtube'){
         const url=youtube.search(str);
         if(!url){typeField('youtube');note('Enter a search term.');return}
+        if(screen==='native')return nativeYT.browse('search',str);
         return ytNavigate(url)
     }
     if(purpose==='web'){if(str)await browser.text(str);await browser.key('Enter');return}
@@ -141,18 +163,21 @@ mgu.run({async start(ctx){
     if(net.busy)return;
     if(await net.run('scan')&&screen==='wifi'&&gate.check().allowed){offset=0;mode('scan',net.list.length?1:0)}
  }
- async function launch(i){
+ async function launch(i,webURL){
     which=i;
     if(!gate.check().allowed)return;
     const item=services[i],key=item[1]==='sports'?'sports':'cinema';
     if(!item[3]&&!vault.configured(key)){showAccess(key);return}
+    if(i===2&&!webURL&&display.gpu&&display.gpu.ready&&display.gpu.native&&display.active('MAIN')&&!browser.child){
+        mode('native');toast='';nativeYT.open();return
+    }
     if(!ready){note(require('./browser_service_status').explain()||'Check the Browser runtime in the Store');return}
     if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
     const seq=++session;
     mode('web');failure='';remote=!!item[3];frame=null;media={};viewport='';canBack=false;
     if(isYouTube())pacing.reset(800);
     try{
-        const url=remote?item[1]:await library.open(item[1]);
+        const url=remote?(webURL||item[1]):await library.open(item[1]);
         if(seq!==session||!gate.check().allowed)return;
         localURL=remote?'':url;
         await browser.setLocale('en-GB');await browser.request('contentBlocking',{enabled:true});
@@ -368,6 +393,17 @@ mgu.run({async start(ctx){
         }
         cursor=navigation.move(cursor,a,d,area);return
     }
+    if(screen==='native'&&!keyboard){
+        if(a==='left')return back();
+        if(nativeYT.view==='player'){
+            if(a==='rotate'){index=0;return nativeYT.seek(d)}
+            if(a==='press'&&(!targets.length||!index))return nativeYT.toggle();
+            if(a==='up'||a==='down'||a==='right'){
+                nativeYT.shown=Date.now()+4000;
+                index=(index+(a==='up'?4:1))%5;return
+            }
+        }else if(a==='right'&&nativeYT.view==='list'){index=0;focus(0);return}
+    }
     if(screen!=='web'||keyboard||toolbar){
         if(a==='press')return press();
         if(a==='rotate')return focus(d);
@@ -444,6 +480,7 @@ mgu.run({async start(ctx){
  ui.onClick('BTN_OPEN',home);ui.onClick('BTN_BACK',back);ui.onClick('BTN_STOP',()=>{home();ui.close('MAIN')});
  function tick(){
     const ok=monitor.tick();
+    if(ok&&screen==='native')nativeYT.tick();
     const want=navigation.wantsDial(display,ok);
     if(want!==holding){holding=want;dial.reset();ctx.controller.grab(want)}
     if(!ok&&overall){check.clear();reset();draft='';net.list=[];ssid='';toast='';editing=false}
@@ -453,7 +490,7 @@ mgu.run({async start(ctx){
     }
  }
  ui.onVisible(tick);if(ui.onFocus)ui.onFocus(tick);setInterval(tick,150);tick();
- shutdown.register(()=>{if(holding)ctx.controller.grab(false);library.close();return release().then(()=>browser.stop('Closed'))});
+ shutdown.register(()=>{nativeYT.close();if(holding)ctx.controller.grab(false);library.close();return release().then(()=>browser.stop('Closed'))});
  process.once('exit',()=>browser.destroy());
  let c,bottom;
  function text(label,x,y,size,colour,align){c.text(String(label),x,y,size,colour||'#f4f5fa',{align:align||'left'})}
@@ -461,8 +498,8 @@ mgu.run({async start(ctx){
     c.roundRect(x,y,w,h,13,colour||'#20242c');
     if(label)text(label,x+w/2,y+h/2+8,22,'#f6f7fa','center');
     if(backdrop)return;
-    const currentDialog=dialog,at=targets.length;
-    const activate=()=>{if(currentDialog!==dialog||!gate.check().allowed)return;index=at;return run()};
+    const currentDialog=dialog,at=targets.length,view=screen,overlay=keyboard,nativeView=nativeYT.view;
+    const activate=()=>{if(currentDialog!==dialog||screen!==view||keyboard!==overlay||nativeYT.view!==nativeView||!gate.check().allowed)return;index=at;return run()};
     targets.push({x,y,w,h,key,run:activate});
     c.target(x,y,w,h,()=>safe(activate),key)
  }
@@ -500,6 +537,8 @@ mgu.run({async start(ctx){
  function playbackCheck(){
     header('Playback check');
     text('Last three attempts this session',60,133,25,'#bcc5cf');
+    const installed=require('fs').existsSync('/run/entertainment-yt/ctl.sock');
+    text(installed?'YouTube service detected':'YouTube browser · Native player available in Store',1532,132,22,installed?'#93ebd4':'#bcc5cf','right');
     if(!check.rows.length)text('Open a film, episode or YouTube video first.',60,225,28);
     check.rows.forEach((r,i)=>{
         const y=208+i*70;
@@ -650,6 +689,7 @@ mgu.run({async start(ctx){
         text('Available when parked',800,235,38,null,'center');
         text('Waiting for Park and zero speed',800,296,24,'#b3bac5','center')
     }else if(keyboard)keys();
+    else if(screen==='native')drawYouTube(nativeYT,c,bottom,button,text,nativeSurface,()=>typeField('youtube'),back);
     else if(screen==='apps')launchpad();
     else if(screen==='wifi')wifi();
     else if(screen==='check')playbackCheck();

@@ -3,7 +3,7 @@
 // protocol. Keeps the framework's native touch, layout and controller handling.
 const pixelBand=require('./pixel_band');
 let controllerHandler=null;
-const fixed={1:2,2:6,4:7,5:8,7:9,8:12,9:7,12:4,13:5,14:1,15:10,16:2,17:4,18:7};
+const fixed={1:2,2:6,4:7,5:8,7:9,8:12,9:7,12:4,13:5,14:1,15:10,16:2,17:4,18:7,19:7};
 function convert(words) {
     const out=new Uint32Array(words);let i=0;
     while(i<out.length){

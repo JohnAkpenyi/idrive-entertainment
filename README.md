@@ -15,9 +15,25 @@ An experimental, parked-only edition of [MGU Browser](https://github.com/pllanai
 
 Choose **Sports** for the Sports API key, or **Movies** or **TV Shows** for the shared 32-character TMDB v3 API key. Use the dial or touch to type into the masked field. Select **Save and open** to launch the chosen app. The pop-up checks the format. The service checks access when the app loads. **Cancel** discards the entry. To change a key later, open **Wi-Fi → Library access** and select the corresponding service.
 
-## Playback in 0.16.11
+## Native YouTube in 2.0.0
 
-YouTube opens at 800 pixels wide and can drop to 704 during sustained slow playback. The first-party toolbar includes Search, Play or Pause and Reload. Search opens the on-screen keyboard and submits directly to YouTube. Use **Wi-Fi → Playback check** after returning to Apps to review the last three direct player or YouTube attempts. The rate is browser screen updates per second during playback, not a decoder measurement. Only counters and source labels are held in memory. Clear them on that screen or leave the parked session.
+**Existing installs** — In MGU Store, open **Settings → Check now**, then **Installed → Entertainment → Update**. Keep the source set to Releases. To opt in, install the separate **Entertainment YouTube** tool from the same source. Accept its listed dependencies and follow any restart prompt while parked. There is no second launcher tile.
+
+The tool is experimental and runs a privileged local service for BMW audio and video. It needs the default Store tools, including mgu-python, and the listed jap-node22 package. It starts its own service and keeps a separate account and playback history on the head unit. It does not need RideTube installed. See [native service details and source](native/README.md) before installing. Leave the tool uninstalled for browser-only YouTube.
+
+Select **YouTube** in Entertainment. The native view has a quality button marked **480p**. If the service is missing, does not answer on time or the native display is unavailable, the mobile website opens. **Wi-Fi → Playback check** also shows whether the socket is present. A socket alone does not confirm that the car can play a video.
+
+- Tilt right and press for Search. Turn and press to enter letters. Tilt right and press again to submit. Only the four visible videos request thumbnails.
+- Select a video to start it. Press to pause or resume, turn to seek in 10-second steps and tilt left to return. Tilt down to step through the player controls. **Browser** opens that video on the website if native playback fails.
+- **Sign in** offers a code for your phone. Browser and native accounts are separate. History remembers local positions even when signed out. Sign out before sharing a car. Use only an account and videos you have permission to use.
+- The default is 480p on every connection, including iPhone hotspots. Select the quality button to cycle to 720p or 360p for the current app session. Playback depends on video format and availability.
+- To return permanently to browser playback, sign out in the native view, leave the app and remove only **Entertainment YouTube** from the Store. Keep shared tools installed if other apps need them.
+
+Testing used a desktop simulator, a generated package and stand-ins for the media hardware. No physical BMW has been verified with this fork. The native update covers YouTube. Movie, TV and sports providers currently supply web player pages. Those continue to use the browser.
+
+## Browser playback
+
+The YouTube website opens at 800 pixels wide and can drop to 704 during sustained slow playback. The first-party toolbar includes Search, Play or Pause and Reload. Search opens the on-screen keyboard and submits directly to YouTube. Use **Wi-Fi → Playback check** after returning to Apps to review the last three direct player or YouTube attempts. The rate is browser screen updates per second during playback, not a decoder measurement. Only counters and source labels are held in memory. Clear them on that screen or leave the parked session.
 
 For movies and episodes the launcher prefers a saved source and can reuse a source with recorded progress for another title of the same type. Otherwise Stream 1 uses [the provider’s JW Player option](https://vidlink.pro/) first. With no advancing playback for 16 seconds at startup, it tries the standard player in the same tab. A second timeout returns to the picker. Other direct sources get one attempt. Choose **Change** at any time. A saved position is requested where supported.
 
@@ -37,7 +53,7 @@ Sign in on the device once and choose **Stay signed in** when offered. Verificat
 
 ## Releases
 
-The workflow builds a credential-free Store package from main and updates the catalog release. Increment the version in apps/mgu_browser/app.json for every update. The tools come from the pinned upstream Browser releases.
+The workflow builds a credential-free Store package from main and updates the catalog release. Increment the version in apps/mgu_browser/app.json for every update. The browser tools come from pinned upstream releases. Change the native tool version in tools/native_package.py when modifying that service.
 
 ## Phone and controls
 
@@ -57,7 +73,7 @@ Turn the controller to move the mint outline and press to choose. Tilt left to g
 | Direct player | Press for play or pause. Tilt up to change streams or down for full screen. Turn for the toolbar. |
 | Sports and embedded players | Turn to the stream selector and press. Tilt right for the toolbar. |
 | Full screen | Turn to choose an action. Tilt left or right to seek where supported. Tilt down to exit. |
-| YouTube | Tilt right then press to search. On a watch page this shortcut instead selects Play or Pause. Turn to choose Pointer, Reload or another toolbar button. |
+| YouTube website | Tilt right then press to search. On a watch page this shortcut instead selects Play or Pause. Turn to choose Pointer, Reload or another toolbar button. |
 | Other streaming sites | Turn to focus links. Tilt right and press to open Pointer. Turn to move across, tilt up or down, then press to click. Tilt left to cancel. |
 | Toolbar | Turn and press to choose a control, including Keyboard. Tilt down to return to the page. |
 
@@ -77,9 +93,10 @@ History and keys are stored locally. After entry, keys are in an owner-only sett
 
 ## Build and test
 
-Use Node 22 and Python 3.11 or newer as a regular user. From this directory run the following commands. The output folder must be empty.
+Use Docker with linux/amd64 support, Make, a C++ compiler, Node 22 and Python 3.11 or newer as a regular user. From this directory run the following commands. The output folder must be empty.
 
 ```sh
+make -C native/ytdec target VERSION=entertainment-0.1.0
 python3 tools/build.py --github example/idrive-entertainment --out dist
 node --test test/*.test.js
 ```
