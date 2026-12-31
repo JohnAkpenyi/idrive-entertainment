@@ -173,21 +173,30 @@ function put(m,patch){
  const {id,type,title,poster,art,year,score,summary}=m;const r={id,type,title,poster,art,year,score,summary,...record(m),...patch};items=items.filter(x=>key(x)!==key(r));if(r.seen||r.picked)items.unshift(r);
  items=items.slice(0,100);send({op:'history',items});return r
 }
+let searchFrom='movie',returnTitle='',openSearchKeys=false;
+function focusTitle(){
+ if(active||window.isTyping?.()||window.isPicking?.()||nav.contains(document.activeElement))return;
+ const previous=returnTitle&&Array.from(main.querySelectorAll('[data-title]')).find(b=>b.dataset.title===returnTitle);
+ const target=previous||main.querySelector('.actions button,.tile,button');
+ if(target){dialFocus(target);returnTitle=''}
+}
 function start(kind,historyItems){page=kind;items=historyItems;render()}
-function switchPage(next){clearTimeout(searchTimer);shelves.clear();query='';page=next;current=null;position=0;render()}
+function switchPage(next){
+ if(next==='search'&&page!=='search')searchFrom=page;
+ openSearchKeys=next==='search';returnTitle='';clearTimeout(searchTimer);shelves.clear();query='';page=next;current=null;position=0;render()}
 function back(){
  if(active){stopPlayer();return}
- if(current){current=null;render(position);return}
- if(page==='search'){switchPage('movie');return}
+ if(current){returnTitle=key(current);current=null;render(position);return}
+ if(page==='search'){switchPage(searchFrom);return}
  send({op:'home'})
 }
 function reload(){send({op:'refreshLibrary'});cache.clear();shelves.clear();if(active){watch(active.m,active.s,active.e,source);return}if(current){detail(current);return}render()}
 function header(){
- nav.replaceChildren(btn(current?'Back':'Apps',back,'return','back'));
+ nav.replaceChildren(btn(current||page==='search'?'Back':'Apps',back,'return','back'));
  for(const [k,label] of [['movie','Movies'],['tv','TV Shows'],['recent','History']])nav.append(btn(label,()=>switchPage(k),page===k?'active':''));
  nav.append(el('span',null,'spring'));
- if(page!=='search'||current){nav.append(btn('',()=>switchPage('search'),'','search','Search'));return}
- const q=el('input');q.type='search';q.id='search';q.placeholder='Search titles';q.value=query;q.maxLength=120;
+ if(page!=='search'||current){nav.append(btn('Search',()=>switchPage('search'),'','search','Search'));return}
+ const q=el('input');q.type='search';q.id='search';q.placeholder='Type a title';q.value=query;q.maxLength=120;
  q.oninput=()=>{
    newScreen();shelves.clear();query=q.value;clearTimeout(searchTimer);
    for(const [id,job] of waiting)if(job.k.startsWith('search/multi')){
@@ -197,13 +206,14 @@ function header(){
    searchTimer=setTimeout(()=>search(query),650)
  };
  q.onkeydown=e=>{if(e.key==='Enter'){clearTimeout(searchTimer);search(query)}};
- nav.append(q);q.focus({preventScroll:true})
+ nav.append(q);if(openSearchKeys){openSearchKeys=false;q.focus({preventScroll:true})}
 }
 function empty(text,action){const n=el('div',null,'empty');n.append(el('p',text));if(action)n.append(btn('Try again',action,'soft'));return n}
 function list(data,type){return (data.results||[]).filter(m=>!m.adult&&m.poster_path&&['movie','tv'].includes(m.media_type||type)).map(m=>clean(m,type))}
 function openItem(m){rememberRows();position=scrollY;detail(m)}
 function tile(m,wide=false){
  const b=btn('',()=>openItem(m),'tile'+(wide?' wide':''),null,m.title);
+ b.dataset.title=key(m);
  const poster=el('div',null,'poster');
  const art=pic(wide&&m.art?m.art:m.poster,wide?'w300':'w154','');
  art.onload=()=>art.classList.add('loaded');poster.append(el('span',m.title,'fallback'),art);
@@ -323,7 +333,7 @@ async function render(y=0){
  if(page==='recent'){
  const arr=recent();
  main.replaceChildren(el('h2','Watch history','pageTitle'),arr.length?grid(arr):empty('Your viewing history will appear here.'));
- window.scrollTo(0,y);return
+ window.scrollTo(0,y);focusTitle();return
  }
  main.replaceChildren(el('div',null,'loadingArt'),placeholder('Trending now'));
  const kind=page;
@@ -337,7 +347,7 @@ async function render(y=0){
  mountRow(slot,rows[0][0],rows[0][1],{},kind,first,top);
  for(const [title,path,genre] of rows.slice(1))addRow(title,path,genre?{genre}:{},kind,rev);
  const foot=el('footer'),logo=el('img');logo.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB2aWV3Qm94PSIwIDAgMjczLjQyIDM1LjUyIj48ZGVmcz48c3R5bGU+LmNscy0xe2ZpbGw6dXJsKCNsaW5lYXItZ3JhZGllbnQpO308L3N0eWxlPjxsaW5lYXJHcmFkaWVudCBpZD0ibGluZWFyLWdyYWRpZW50IiB5MT0iMTcuNzYiIHgyPSIyNzMuNDIiIHkyPSIxNy43NiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzkwY2VhMSIvPjxzdG9wIG9mZnNldD0iMC41NiIgc3RvcC1jb2xvcj0iIzNjYmVjOSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwYjNlNSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjx0aXRsZT5Bc3NldCAzPC90aXRsZT48ZyBpZD0iTGF5ZXJfMiIgZGF0YS1uYW1lPSJMYXllciAyIj48ZyBpZD0iTGF5ZXJfMS0yIiBkYXRhLW5hbWU9IkxheWVyIDEiPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTE5MS44NSwzNS4zN2g2My45QTE3LjY3LDE3LjY3LDAsMCwwLDI3My40MiwxNy43aDBBMTcuNjcsMTcuNjcsMCwwLDAsMjU1Ljc1LDBoLTYzLjlBMTcuNjcsMTcuNjcsMCwwLDAsMTc0LjE4LDE3LjdoMEExNy42NywxNy42NywwLDAsMCwxOTEuODUsMzUuMzdaTTEwLjEsMzUuNDJoNy44VjYuOTJIMjhWMEgwdjYuOUgxMC4xWm0yOC4xLDBINDZWOC4yNWguMUw1NS4wNSwzNS40aDZMNzAuMyw4LjI1aC4xVjM1LjRoNy44VjBINjYuNDVsLTguMiwyMy4xaC0uMUw1MCwwSDM4LjJaTTg5LjE0LjEyaDExLjdhMzMuNTYsMzMuNTYsMCwwLDEsOC4wOCwxLDE4LjUyLDE4LjUyLDAsMCwxLDYuNjcsMy4wOCwxNS4wOSwxNS4wOSwwLDAsMSw0LjUzLDUuNTIsMTguNSwxOC41LDAsMCwxLDEuNjcsOC4yNSwxNi45MSwxNi45MSwwLDAsMS0xLjYyLDcuNTgsMTYuMywxNi4zLDAsMCwxLTQuMzgsNS41LDE5LjI0LDE5LjI0LDAsMCwxLTYuMzUsMy4zNywyNC41MywyNC41MywwLDAsMS03LjU1LDEuMTVIODkuMTRabTcuOCwyOC4yaDRhMjEuNjYsMjEuNjYsMCwwLDAsNS0uNTVBMTAuNTgsMTAuNTgsMCwwLDAsMTEwLDI2YTguNzMsOC43MywwLDAsMCwyLjY4LTMuMzUsMTEuOSwxMS45LDAsMCwwLDEtNS4wOCw5Ljg3LDkuODcsMCwwLDAtMS00LjUyLDkuMTcsOS4xNywwLDAsMC0yLjYzLTMuMThBMTEuNjEsMTEuNjEsMCwwLDAsMTA2LjIyLDhhMTcuMDYsMTcuMDYsMCwwLDAtNC42OC0uNjNoLTQuNlpNMTMzLjA5LjEyaDEzLjJhMzIuODcsMzIuODcsMCwwLDEsNC42My4zMywxMi42NiwxMi42NiwwLDAsMSw0LjE3LDEuMyw3Ljk0LDcuOTQsMCwwLDEsMywyLjcyLDguMzQsOC4zNCwwLDAsMSwxLjE1LDQuNjUsNy40OCw3LjQ4LDAsMCwxLTEuNjcsNSw5LjEzLDkuMTMsMCwwLDEtNC40MywyLjgyVjE3YTEwLjI4LDEwLjI4LDAsMCwxLDMuMTgsMSw4LjUxLDguNTEsMCwwLDEsMi40NSwxLjg1LDcuNzksNy43OSwwLDAsMSwxLjU3LDIuNjIsOS4xNiw5LjE2LDAsMCwxLC41NSwzLjIsOC41Miw4LjUyLDAsMCwxLTEuMiw0LjY4LDkuMzIsOS4zMiwwLDAsMS0zLjEsM0ExMy4zOCwxMy4zOCwwLDAsMSwxNTIuMzIsMzVhMjIuNSwyMi41LDAsMCwxLTQuNzMuNWgtMTQuNVptNy44LDE0LjE1aDUuNjVhNy42NSw3LjY1LDAsMCwwLDEuNzgtLjIsNC43OCw0Ljc4LDAsMCwwLDEuNTctLjY1LDMuNDMsMy40MywwLDAsMCwxLjEzLTEuMiwzLjYzLDMuNjMsMCwwLDAsLjQyLTEuOEEzLjMsMy4zLDAsMCwwLDE1MSw4LjZhMy40MiwzLjQyLDAsMCwwLTEuMjMtMS4xM0E2LjA3LDYuMDcsMCwwLDAsMTQ4LDYuOWE5LjksOS45LDAsMCwwLTEuODUtLjE4aC01LjNabTAsMTQuNjVoN2E4LjI3LDguMjcsMCwwLDAsMS44My0uMiw0LjY3LDQuNjcsMCwwLDAsMS42Ny0uNywzLjkzLDMuOTMsMCwwLDAsMS4yMy0xLjMsMy44LDMuOCwwLDAsMCwuNDctMS45NSwzLjE2LDMuMTYsMCwwLDAtLjYyLTIsNCw0LDAsMCwwLTEuNTgtMS4xOCw4LjIzLDguMjMsMCwwLDAtMi0uNTUsMTUuMTIsMTUuMTIsMCwwLDAtMi4wNS0uMTVoLTUuOVoiLz48L2c+PC9nPjwvc3ZnPg==';logo.alt='TMDB';foot.append(logo,el('span','This product uses the TMDB API but is not endorsed or certified by TMDB.'));main.append(foot);
- window.scrollTo(0,y)
+ window.scrollTo(0,y);focusTitle()
  }catch(e){if(rev===revision)main.replaceChildren(empty(e.message,()=>render()))}
 }
 function recent(){return items.filter(i=>i.seen).sort((a,b)=>b.seen-a.seen)}
@@ -353,14 +363,14 @@ async function search(q){
    const results=grid(state.titles);
    main.replaceChildren(el('h2','Search results','pageTitle'),results);
    if(!state.titles.length&&state.total===1)main.append(empty('No matching titles.'));
-   paginate(results,state,'search/multi',{query:q},'')
+   paginate(results,state,'search/multi',{query:q},'');focusTitle()
  }catch(e){if(rev===revision)main.replaceChildren(empty(e.message,()=>search(q)))}
 }
 async function detail(m){
  clearTimeout(searchTimer);current=m;const rev=newScreen();header();main.replaceChildren(empty('Loading…'));scrollTo(0,0);
  try{
  const data=await api(m.type+'/'+m.id);if(revision!==rev)return;
- main.replaceChildren(hero(m,data));
+ main.replaceChildren(hero(m,data));focusTitle();
  if(m.type==='tv'){
  const select=el('select');select.setAttribute('aria-label','Season');
  for(const s of data.seasons||[])if(s.episode_count>0){select.add(new Option(s.name||'Season '+s.season_number,s.season_number))}

@@ -16,7 +16,7 @@
     button{appearance:none;font:inherit;font-weight:540;color:inherit;background:#2a2d34;border:0;cursor:pointer;text-align:center;border-radius:.52em;min-width:0;outline:0;touch-action:manipulation}
     .row button{flex:1;height:clamp(30px,10vh,54px);max-width:12%}
     button:hover,button.sel{background:#454a56}
-    button.sel{outline:2px solid #93ebd4;outline-offset:1px}
+    button.sel{outline:3px solid #fff;outline-offset:-3px}
     button:active{transform:scale(.96)}
     button.fn{background:#383e49;flex:1.55;max-width:18%}
     button.space{flex:4;max-width:46%}
@@ -42,6 +42,10 @@
     return true
   }
   window.dismissInput=close;
+  window.dialSubmit=()=>{
+    if(!field||!rows.length)return;
+    y=rows.length-1;x=rows[y].length-1;highlight()
+  };
   function editable(el){
     return el instanceof HTMLElement && !el.readOnly && !el.disabled &&
       (el.matches('textarea,input:not([type]),input[type=""],input[type="text"],input[type="email"],input[type="password"],input[type="url"],input[type="tel"],input[type="number"],input[type="search"]') || el.isContentEditable)
@@ -107,7 +111,7 @@
     const bottom=node('div','row'),keys=[
       key(symbols?'ABC':'#+=',()=>{shift=false;symbols=!symbols;draw()},'fn'),
       key('@',()=>insert('@')),key('Space',()=>insert(' '),'space'),key('.',()=>insert('.')),
-      key('Next',next,'fn'),key(search?'Search':'Done',()=>{
+      key(search&&local?'Delete':'Next',search&&local?()=>insert(null):next,'fn'),key(search?'Search':'Done',()=>{
         const f=field;close();if(!f)return;
         if(search&&local)f.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
         else if(search&&f.form)f.form.requestSubmit();
@@ -173,6 +177,9 @@
       e.preventDefault();e.stopImmediatePropagation();choose(e.target);return
     }
     if(!field&&!picker)return;
+    if(e.key==='Enter'&&e.isTrusted&&field&&e.target===field&&field.type==='search'){
+      const f=field;close();f.blur();return
+    }
     if(e.key==='Escape'){close();e.preventDefault();e.stopImmediatePropagation();return}
     const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
     if(dir&&!e.metaKey&&!e.altKey&&!e.shiftKey){change(...dir)}

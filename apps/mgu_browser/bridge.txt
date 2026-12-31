@@ -6,12 +6,38 @@ function toHost(m){
  })
 }
 window.webkit={messageHandlers:{sports:{postMessage:toHost},cinema:{postMessage:toHost}}};
-let pointer=-1;
+function dialFocus(target){
+ if(!target)return;
+ target.focus({preventScroll:true});
+ target.scrollIntoView({block:'nearest',inline:'nearest'});
+ const head=document.querySelector('header');
+ if(head&&!head.contains(target)&&!target.closest('#watch')){
+   const gap=target.getBoundingClientRect().top-head.getBoundingClientRect().bottom;
+   if(gap<0)window.scrollBy(0,gap-6)
+ }
+}
+// Choose the closest column in the next row, even across horizontal shelves.
+function jumpRow(list,from,step){
+ if(!from)return dialFocus(list.find(t=>t.closest('main,.list,#sportsGrid')&&!t.closest('header'))||list[0]);
+ const r=from.getBoundingClientRect(),x=r.left+r.width/2;
+ let best=null,cost=Infinity;
+ for(const target of list){
+   const box=target.getBoundingClientRect();
+   if(box.right<0||box.left>innerWidth)continue;
+   const dy=step*(box.top+box.height/2-r.top-r.height/2);
+   if(dy<Math.min(box.height,r.height)*.7)continue;
+   const score=dy*8+Math.abs(box.left+box.width/2-x);
+   if(score<cost){cost=score;best=target}
+ }
+ if(best)dialFocus(best);
+ else if(step>0)window.scrollBy(0,Math.round(innerHeight*.65));
+ else dialFocus(list[0])
+}
 function controls(){
  const layer=document.querySelector('#watch')||document;
  if(layer!==document)reveal();
  const topBar=document.querySelector('header.player');if(topBar)topBar.classList.remove('hide');
- return [...layer.querySelectorAll('button,select,input')].filter(b=>b.getClientRects().length&&!b.disabled&&!b.closest('[inert]'));
+ return [...layer.querySelectorAll('button,select,input')].filter(b=>b.getClientRects().length&&!b.disabled&&!b.closest('[inert],.heading>div'));
 }
 let currentPlayer=null;
 new MutationObserver(()=>{
@@ -24,7 +50,20 @@ const commands=new EventSource('control');
 commands.onmessage=evt=>{
  const action=JSON.parse(evt.data);
  if(action && action.type==='progress'){if(typeof videoTick==='function')videoTick(action.t,action.d,action.ended,action.paused);return}
- if(action==='back'){if(!window.dismissInput?.())back();return}
+ if(action==='back'){
+    const typing=window.isTyping();
+    if(!window.dismissInput?.())back();
+    else if(typing){document.activeElement.blur();if(typeof focusTitle==='function')focusTitle()}
+    return
+ }
+ if(action==='shortcut'){
+    if(window.isTyping())window.dialSubmit();
+    else if(!window.isPicking()&&typeof switchPage==='function'&&!active){
+       const field=document.getElementById('search');
+       if(field){field.focus();field.click()}else switchPage('search')
+    }
+    return
+ }
  if(action==='streams'||action==='failed'){
     if(typeof showStreams==='function')showStreams(action==='failed');
     return
@@ -42,14 +81,13 @@ commands.onmessage=evt=>{
  const list=controls(),i=list.indexOf(document.activeElement);
  if(!list.length)return;
  if(action==='press'){
-    if(i<0)list[0].focus();
+    if(i<0)dialFocus(list.find(b=>b.closest('.actions,.row,.grid,.episodes,.list,#sportsGrid'))||list[0]);
     else if(list[i].tagName==='SELECT')list[i].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-    else if(list[i].tagName==='INPUT')list[i].click();
     else list[i].click();
     return
  }
  if(typeof action==='number'){
-    pointer=((i<0?(action<0?0:-1):i)+action%list.length+list.length)%list.length;
-    list[pointer].focus({preventScroll:true});list[pointer].scrollIntoView({block:'nearest',inline:'nearest'});
- }else if(action==='up'||action==='down')window.scrollBy({top:(action==='up'?-1:1)*innerHeight*.67,behavior:'smooth'});
+    const pointer=((i<0?(action<0?0:-1):i)+action%list.length+list.length)%list.length;
+    dialFocus(list[pointer])
+ }else if(action==='up'||action==='down')jumpRow(list,list[i],action==='up'?-1:1)
 };

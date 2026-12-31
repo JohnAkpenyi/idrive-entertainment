@@ -15,6 +15,7 @@ class BrowserController {
         if(tilt==='left')return this.actions.toolbar();
         if(tilt==='right')return this.actions.keyboard();
         if(tilt==='up'||tilt==='down')return this.actions.scroll(tilt==='up'?-220:220);
+        // A single CCU report can include the last detent and a push.
         if(delta)this.actions.focus(delta);
         if(press)this.actions.press();
     }

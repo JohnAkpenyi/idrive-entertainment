@@ -36,9 +36,23 @@ The workflow builds a credential-free Store package from main and updates the ca
 - Save the iPhone Personal Hotspot in **MGU Store → Settings → Wi-Fi**. Select Wi-Fi as the preferred connection if available. You can keep multiple hotspots saved in MGU Store. The Store controls network priority and fallback.
 - The app has **Wi-Fi → Choose network**, manual network entry, reconnect and an HTTPS check. A scan can enable Wi-Fi. The app reuses an active uplink and requests a saved-network retry when offline. A wireless CarPlay pairing alone does not configure Personal Hotspot.
 - Select another secured network and enter its password. The app waits for the requested name and checks HTTPS. If you select a different saved network you may need to enter the password again. To reuse its saved password directly or join open Wi-Fi, choose that network in **MGU Store → Settings → Wi-Fi**. The Browser connection interface accepts 8 to 63 printable ASCII password characters. Wi-Fi names can contain up to 32 UTF-8 bytes.
-- Turn the centre dial to move focus and press to choose. Tilt to move between tiles. On a page, tilt left for Back, right for the toolbar, up or down to scroll. Tilt down from the toolbar to return to the page. Touch also works on supported units.
-- In browser fullscreen, turn to select a control, press to use it, tilt left or right to seek where supported, and down to exit fullscreen. BMW Home, hardware Back, volume and steering-wheel controls remain system-managed.
-- Enter text with the in-app keyboard. Choose **Done** to submit. If a site does not activate the keyboard automatically, focus the field and use **Keyboard** in the toolbar.
+
+### Using iDrive without a touchscreen
+
+Turn the controller to move the mint outline and press to choose. Tilt left to go back on a page. The launcher requests dial input only while parked and in the foreground on supported non-touch renderers. If BMW retains the dial, use the native **Previous**, **Select**, **Next**, **Up**, **Down**, **Right** and **Back** buttons. Availability depends on the renderer and head unit.
+
+| Where | Shortcut |
+| --- | --- |
+| Launcher | Tilt between tiles. Tilt up from the top row to reach Wi-Fi. |
+| Movies and TV Shows | Tilt up or down to change rows. Turn to browse titles. Tilt right for Search. |
+| Keyboard | Turn to move between keys. Tilt up or down to switch rows. Tilt right to highlight Search, Done or Save and press to confirm. Tilt left to cancel. |
+| Direct player | Press for play or pause. Tilt up to change streams or down for full screen. Turn for the toolbar. |
+| Sports and embedded players | Turn to the stream selector and press. Tilt right for the toolbar. |
+| Full screen | Turn to choose an action. Tilt left or right to seek where supported. Tilt down to exit. |
+| Streaming sites | Turn to focus links. Tilt right and press to open Pointer. Turn to move across, tilt up or down, then press to click. Tilt left to cancel. |
+| Toolbar | Turn and press to choose a control, including Keyboard. Tilt down to return to the page. |
+
+BMW manages Home, hardware Back, volume and steering-wheel controls. Touch remains available on supported displays.
 
 ## Limits and privacy
 
@@ -48,7 +62,7 @@ Runtime support depends on the head unit, codecs, DRM, service sign-in rules and
 
 Movies and TV Shows open Streams 1–3 directly inside the BMW browser because some players refuse embedded frames. Select **Change** to switch streams. Streams 4–9 start in restricted frames. Choose **Open player** if the provider refuses to load. Sports keeps its restricted frame. Direct players use a separate internal tab, with the catalogue kept in the background. The launcher closes new pop-up tabs and checks the selected player address. It cannot remove all overlays inside a site.
 
-The app requests British English for the browser and catalogue. Account preferences and individual websites can override it. Select **Search titles** to use the on-screen keyboard and choose **Search** to see results. Players request autoplay. In-player advertising, manual play requirements and regional availability remain provider-controlled.
+The app requests British English for the browser and catalogue. Account preferences and individual websites can override it. Select **Search** to use the on-screen keyboard and choose **Search** to see results. Players request autoplay. In-player advertising, manual play requirements and regional availability remain provider-controlled.
 
 History and keys are stored locally. After entry, keys are in an owner-only settings file on the head unit. Users with privileged filesystem access could read them. Use the per-title **Forget** control for history. Do not distribute the contents of the app's data directory.
 

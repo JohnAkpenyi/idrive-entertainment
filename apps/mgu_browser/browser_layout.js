@@ -4,7 +4,11 @@ const {Recorder}=require('./kit/record');
 module.exports=function install(display){
     if(!display)return;
     const place=display._place.bind(display),chrome=display._drawChrome.bind(display),claim=display._claimTabs.bind(display);
-    const applies=()=>display.place&&display.place.full&&display.gpu&&display.gpu.native&&display.gpu.touch;
+    const nativeControls=()=>display.gpu&&display.gpu.native&&(display.gpu.touch||
+        (display.gpu.info&&display.gpu.info.controller&&!process.env.MGU_NO_GRAB));
+    const applies=()=>display.place&&display.place.full&&nativeControls();
+    const barHeight=display.barH.bind(display);
+    display.barH=()=>nativeControls()?0:barHeight();
     display._place=function(){
         place();if(!applies())return;
         const p=this.place;p.scale=p.w/1600;p.ox=0;p.oy=this.browserFullscreen?0:80;p.oyTop=p.oy;p.oyMid=p.oy;p.extra=Math.floor((p.h-p.oy)/p.scale-520);
@@ -17,7 +21,7 @@ module.exports=function install(display){
         const key=this.focusKey,q=(this.pageTargets||[]).find(t=>'tgt:'+t.key===key);
         if(q){
             const tile=/^app[0-7]$/.test(q.key),inset=tile?-5:2;
-            c.strokeRoundRect(q.x*p.scale+p.ox+inset,q.y*p.scale+p.oy+inset,q.w*p.scale-2*inset,q.h*p.scale-2*inset,tile?22:8,tile?3:2.5,'#ffffff');
+            c.strokeRoundRect(q.x*p.scale+p.ox+inset,q.y*p.scale+p.oy+inset,q.w*p.scale-2*inset,q.h*p.scale-2*inset,tile?22:8,tile?5:4,'#93ebd4');
         }
         r.xf(1,0,0).append(c).xf();this.headEnd=0;
     };

@@ -5,6 +5,7 @@ const mgu=require('./kit/mgu'),record=require('./kit/record'),drive=require('./d
 const Browser=require('./browser_client'),Dial=require('./browser_controller'),Audio=require('./browser_vehicle_audio');
 const shutdown=require('./browser_shutdown'),Connection=require('./connection');
 const URL=require('url').URL, zlib=require('zlib');
+const navigation=require('./dial_navigation');
 const playbackStatus=require('./playback');
 const sessions=require('./sessions');
 const services=[
@@ -27,6 +28,7 @@ mgu.run({async start(ctx){
  };
  const monitor=drive.monitor(ctx),gate=monitor.gate,browser=new Browser({gate,uploadPending}),net=new Connection(browser);
  const vault=require('./access')(ctx.dataDir);
+ let cursor=null,holding=false,preferredTool='';
  let direct=null,localTab='',popup='',failure='',closingTimer=null,startupTimer=null;
  let watching=false,resizeAfter=0,lastProgress=0;
  const autoplay=require('./autoplay')(()=>browser.mediaAction('play'),
@@ -53,7 +55,7 @@ mgu.run({async start(ctx){
     active:()=>screen==='web'&&!popup&&gate.check().allowed});
  function note(s){toast=s;until=Date.now()+3700}
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
- function mode(name,i){dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
+ function mode(name,i){cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
  function release(){return sound.stop()}
  function reset(){
     clearTimeout(probeTimer);probeId++;playback='';
@@ -89,6 +91,7 @@ mgu.run({async start(ctx){
     note('Saved on this head unit')
  }
  function back(){
+    if(cursor){cursor=null;return}
     if(dialog){closeAccess();return}
     if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
     if(screen==='web'){
@@ -102,7 +105,7 @@ mgu.run({async start(ctx){
     else mode('apps',which)
  }
  function typeField(kind,value){
-    keyboard=kind;caps=false;symbols=false;index=0;targets=[];draft=value||''
+    cursor=null;toolbar=false;keyboard=kind;caps=false;symbols=false;index=0;targets=[];draft=value||''
  }
  async function submit(){
     const purpose=keyboard,str=draft;draft='';keyboard=null;index=0;targets=[];
@@ -157,7 +160,7 @@ mgu.run({async start(ctx){
  function resetView(){
     pacing.reset();
     clearTimeout(startupTimer);
-    frame=null;media={};viewport='';area=null;keyboard=null;draft='';editing=false;
+    cursor=null;frame=null;media={};viewport='';area=null;keyboard=null;draft='';editing=false;
     canBack=false;toolbar=false;index=0;targets=[];autoplay.stop();watching=false;release()
  }
  async function openPlayer(page){
@@ -235,7 +238,7 @@ mgu.run({async start(ctx){
  });
  browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
  browser.on('network',s=>{if(!net.pending&&s&&typeof s.https==='boolean')net.internet=s.https});
- browser.on('navigation',url=>{checkURL(url);if(!popup&&needsDRM())queueProbe()});
+ browser.on('navigation',url=>{cursor=null;checkURL(url);if(!popup&&needsDRM())queueProbe()});
  browser.on('navigationState',s=>{canBack=!!s.canBack;checkURL(s.url)});
  browser.on('tabSelected',t=>{
     if(screen!=='web')return;
@@ -275,7 +278,7 @@ mgu.run({async start(ctx){
  let masked=false;
  browser.on('media',s=>{
     if(screen!=='web'||popup||failure||(direct&&(!direct.started||direct.leaving)))return;
-    if(!!media.fullscreen!==!!s.fullscreen){viewport='';showUntil=Date.now()+3100;mediaFocus=1}
+    if(!!media.fullscreen!==!!s.fullscreen){toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
     const pausedNow=s.paused&&!media.paused;
     media=s;
     if(direct&&s.playing&&s.currentTime>0)clearTimeout(startupTimer);
@@ -292,15 +295,46 @@ mgu.run({async start(ctx){
     index=(index+d%targets.length+targets.length)%targets.length;
     display.focusKey='tgt:'+targets[index].key
  }
- function press(){const t=targets[index];if(t)safe(t.run)}
+ function press(){
+    const target=targets[index];if(!target)return;
+    // Apply the selection before the next detent is handled.
+    try{Promise.resolve(target.run()).catch(()=>note('Unavailable. Try again.'))}
+    catch(e){note('Unavailable. Try again.')}
+ }
  const actions=['back','toggle','forward','mute','exit'];
+ function toolbarFocus(key){
+    toolbar=true;browser.cancelController();
+    const pos=targets.findIndex(t=>t.key===key);
+    preferredTool=pos<0?key:'';
+    index=Math.max(0,pos);focus(0)
+ }
+ function startPointer(){
+    if(!frame||!area){note('Wait for the page to load.');return}
+    cursor={x:area.w/2,y:area.h/2};toolbar=false;browser.cancelController();
+    note('Turn to move across. Tilt up or down. Press to click.')
+ }
  function control(a,d){
     if(!gate.check().allowed||popup)return;
     if(a==='press')autoplay.stop();
+    if(cursor&&area&&frame&&!keyboard){
+        if(a==='left'||a==='right'){cursor=null;return}
+        if(a==='press'){
+            const size=browser.viewport||frame,x=cursor.x*size.width/area.w,y=cursor.y*size.height/area.h;
+            cursor=null;return safe(()=>browser.tap(x,y))
+        }
+        cursor=navigation.move(cursor,a,d,area);return
+    }
     if(screen!=='web'||keyboard||toolbar){
         if(a==='press')return press();
         if(a==='rotate')return focus(d);
-        if(toolbar&&a==='down'){toolbar=false;index=0;return}
+        if(keyboard||(dialog&&dialog.kind)){
+            if(a==='left')return back();
+            if(a==='right')index=Math.max(0,targets.length-1);
+            else index=navigation.row(targets,index,a==='up'?-1:1);
+            focus(0);return
+        }
+        if(toolbar&&(a==='down'||a==='left')){toolbar=false;index=0;return}
+        if(a==='left'&&screen!=='apps')return back();
         if(screen==='apps'&&!keyboard){
             if(index===services.length){index=wifiReturn;focus(0);return}
             if(index<4&&a==='up'){wifiReturn=index;index=services.length;focus(0);return}
@@ -311,6 +345,7 @@ mgu.run({async start(ctx){
         index=next;focus(0);return
     }
     if(media.fullscreen){
+        if(Date.now()>showUntil)mediaFocus=1;
         showUntil=Date.now()+3000;
         if(a==='rotate')mediaFocus=(mediaFocus+d%5+5)%5;
         if(a==='press')safe(()=>browser.mediaAction(actions[mediaFocus]));
@@ -319,7 +354,18 @@ mgu.run({async start(ctx){
         return
     }
     if(a==='left')return back();
-    if(a==='right'){toolbar=true;index=0;browser.cancelController();return}
+    if(failure){toolbarFocus('retry');return}
+    if(a==='right'){
+        if(!remote&&!direct&&!watching&&services[which][1]!=='sports'&&library.send('shortcut'))return;
+        return toolbarFocus(direct?'streams':remote?'pointer':'toggle')
+    }
+    if(direct){
+        if(direct.leaving||!direct.started)return;
+        if(a==='press')return safe(()=>browser.mediaAction('toggle'));
+        if(a==='up')return leavePlayer('streams');
+        if(a==='down')return safe(()=>browser.mediaAction('fullscreen'));
+        toolbarFocus('play-toggle');return focus(d)
+    }
     if(!remote&&!direct&&library.send(a==='rotate'?d:a))return;
     safe(()=>a==='rotate'?browser.focusPage(d):a==='press'?browser.pressPage():browser.scroll(a==='up'?-220:220))
  }
@@ -329,7 +375,7 @@ mgu.run({async start(ctx){
  const oldTouch=display._touch.bind(display);
  display._touch=function(phase,x,y){
     if(!gate.check().allowed||popup)return;
-    if(phase===1)autoplay.stop();
+    if(phase===1){cursor=null;autoplay.stop()}
     if(screen==='web'&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
         const size=browser.viewport||frame,px=x*size.width/area.w,py=(y-area.y)*size.height/area.h;
         if(phase===1){scrollPoint={x:px,y:py,moved:false};toolbar=false}
@@ -346,10 +392,16 @@ mgu.run({async start(ctx){
     }
     return oldTouch(phase,x,y)
  };
- for(const id of ['BTN_OPEN','BTN_BACK','BTN_STOP'])ctx.hideButton(id);
+ // If the renderer cannot grab the knob, the HMI still exposes
+ // these actions in its own button bar. They use the same guarded path.
+ const fallback={BTN_PREVIOUS:['rotate',-1],BTN_SELECT:['press'],BTN_NEXT:['rotate',1],BTN_UP:['up'],BTN_DOWN:['down'],BTN_TOOLS:['right']};
+ for(const id of Object.keys(fallback))ui.onClick(id,()=>control(...fallback[id]));
+ for(const id of Object.keys(fallback).concat(['BTN_OPEN','BTN_BACK','BTN_STOP']))ctx.hideButton(id);
  ui.onClick('BTN_OPEN',home);ui.onClick('BTN_BACK',back);ui.onClick('BTN_STOP',()=>{home();ui.close('MAIN')});
  function tick(){
     const ok=monitor.tick();
+    const want=navigation.wantsDial(display,ok);
+    if(want!==holding){holding=want;dial.reset();ctx.controller.grab(want)}
     if(!ok&&overall){reset();draft='';net.list=[];ssid='';toast='';editing=false}
     overall=ok;
     if(ok&&ready&&screen!=='web'&&!keyboard&&!dialog&&!net.busy&&Date.now()-lastRefresh>(net.pending?2500:screen==='wifi'?8000:25000)){
@@ -357,7 +409,7 @@ mgu.run({async start(ctx){
     }
  }
  ui.onVisible(tick);if(ui.onFocus)ui.onFocus(tick);setInterval(tick,150);tick();
- shutdown.register(()=>{library.close();return release().then(()=>browser.stop('Closed'))});
+ shutdown.register(()=>{if(holding)ctx.controller.grab(false);library.close();return release().then(()=>browser.stop('Closed'))});
  process.once('exit',()=>browser.destroy());
  let c,bottom;
  function text(label,x,y,size,colour,align){c.text(String(label),x,y,size,colour||'#f4f5fa',{align:align||'left'})}
@@ -373,6 +425,7 @@ mgu.run({async start(ctx){
  function header(title){text(title,54,65,34);button(1320,22,220,58,'Back',back,'back')}
  function launchpad(){
     text('Entertainment',64,71,36);
+    text('Turn to move    ·    Press to select    ·    Tilt up for Wi-Fi',800,64,21,'#b2bdcc','center');
     const w=350,h=182,gap=24,top=106;
     services.forEach((s,i)=>{
        const x=64+(i%4)*(w+gap),y=top+Math.floor(i/4)*(h+gap);
@@ -454,7 +507,7 @@ mgu.run({async start(ctx){
     const gap=10,step=(inner+gap)/rows[0].length;
     rows.forEach((line,r)=>line.split('').forEach((l,i)=>{
         const ch=dialog.caps?l.toUpperCase():l;
-        const input=()=>{if(draft.length<max){draft+=ch;dialog.error=''}};
+        const input=()=>{if(draft.length<max){draft+=ch;dialog.error='';if(draft.length===max)index=targets.length-1}};
         button(left+i*step,y+112+r*(cinema?86:66),step-gap,cinema?72:56,ch,input,'access-'+r+'-'+i,'#292f3b')
     }));
     const actions=[['Cancel',back],['Delete',()=>{draft=draft.slice(0,-1);dialog.error=''}]];
@@ -467,7 +520,8 @@ mgu.run({async start(ctx){
     const titles={web:'Enter text',password:'Wi-Fi password',ssid:'Network name'};
     text(keyboard==='password'?'Join '+ssid.slice(0,21):titles[keyboard],60,55,27);
     const secret=keyboard==='web'?masked:keyboard!=='ssid';
-    text(secret?'*'.repeat(Math.min(draft.length,55)):draft.slice(-64),530,55,25,'#96ebd2');
+    text(secret?'*'.repeat(Math.min(draft.length,34)):draft.slice(-32),515,55,25,'#96ebd2');
+    text('Tilt right for Done',1530,55,22,'#b2bdcc','right');
     const lines=symbols?['!@#$%^&*()','-_=+[]{}|~',':;/?<>.,\x27"', '\\`']:['1234567890','qwertyuiop','asdfghjkl','zxcvbnm.-_'];
     lines.forEach((line,r)=>line.split('').forEach((l,i)=>{
         const ch=caps?l.toUpperCase():l;
@@ -492,16 +546,23 @@ mgu.run({async start(ctx){
            button(592,7,224,52,'Play / Pause',()=>browser.mediaAction('toggle'),'play-toggle');
            button(838,7,167,52,'Reload',()=>{if(direct&&direct.started&&!direct.leaving){startPlayer(direct);return browser.reload()}},'retry-player')
        }else if(needsDRM()){
-           text(services[which][0],336,44,22);
+           button(323,7,158,52,'Pointer',startPointer,'pointer');
            const anime=services[which][0]==='Crunchyroll';
            if(anime)button(499,7,125,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
            button(anime?638:509,7,anime?373:502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
-       }else if(remote)text(services[which][0],610,44,23,null,'center');
+       }else if(remote){
+           text(services[which][0],355,44,23);
+           button(759,7,240,52,'Pointer',startPointer,'pointer')
+       }
        else button(390,7,260,52,'Return to page',()=>{toolbar=false;index=0},'return-page');
        button(1027,7,direct?345:153,52,media.muted?'Unmute':sound.reason?'Retry audio':'Audio',()=>media.muted?browser.mediaAction('unmute'):sound.retry(),'audio',sound.reason?'#175247':null);
        if(remote)button(1193,7,179,52,'Keyboard',()=>{masked=true;typeField('web')},'keyboard');
        else if(!direct)button(1193,7,179,52,'Play / Pause',()=>browser.mediaAction('toggle'),'toggle');
        button(1390,7,186,52,'Full screen',()=>browser.mediaAction('fullscreen'),'full')
+    }
+    if(cursor&&frame&&!full){
+        const x=cursor.x,y=top+cursor.y;
+        c.circle(x,y,13,'#090a0d');c.circle(x,y,10,'#93ebd4');c.circle(x,y,5,'#090a0d')
     }
     if(full&&showUntil>Date.now()){
         ['-10s','Play / Pause','+10s','Mute','Exit'].forEach((t,i)=>button(270+i*215,bottom-85,198,62,t,()=>browser.mediaAction(actions[i]),'media'+i,mediaFocus===i?'#175247':null))
@@ -537,8 +598,17 @@ mgu.run({async start(ctx){
     else if(screen==='access')access();
     else player();
     if(targets.length&&(screen!=='web'||toolbar||keyboard)){
+        if(toolbar&&preferredTool){
+            const first=targets.findIndex(t=>t.key===preferredTool);
+            if(first>=0)index=first;
+            preferredTool=''
+        }
         index=Math.min(index,targets.length-1);
-        display.focusKey='tgt:'+targets[index].key
+        display.focusKey='tgt:'+targets[index].key;
+        if(!c.chrome){
+            const t=targets[index];
+            c.strokeRoundRect(t.x-3,t.y-3,t.w+6,t.h+6,14,4,'#93ebd4')
+        }
     }else display.focusKey=null;
     if(toast&&until>Date.now()&&gate.check().allowed){
         c.roundRect(390,bottom-61,820,52,14,'#253343');text(toast,800,bottom-26,22,null,'center')

@@ -2,7 +2,7 @@
   "id": "mgu_browser",
   "title": "Entertainment",
   "description": "Entertainment edition of MGU Browser for parked iDrive 7 systems",
-  "version": "0.16.8",
+  "version": "0.16.9",
   "vendor": "custom",
   "loggingId": "OA9B",
   "maxDiskUsage": 268435456,
@@ -38,15 +38,39 @@
       "name": "MAIN",
       "kind": "canvas",
       "title": " ",
-      "bar": false,
+      "bar": true,
       "buttons": [
         [
-          "BTN_OPEN",
-          "Apps"
+          "BTN_PREVIOUS",
+          "Previous"
+        ],
+        [
+          "BTN_SELECT",
+          "Select"
+        ],
+        [
+          "BTN_NEXT",
+          "Next"
+        ],
+        [
+          "BTN_UP",
+          "Up"
+        ],
+        [
+          "BTN_DOWN",
+          "Down"
+        ],
+        [
+          "BTN_TOOLS",
+          "Right"
         ],
         [
           "BTN_BACK",
           "Back"
+        ],
+        [
+          "BTN_OPEN",
+          "Apps"
         ],
         [
           "BTN_STOP",
