@@ -286,11 +286,19 @@ void test_fit()
     /* 1080p: scaled down to the picture's place, 1280x720, no bars */
     f = fit_frame(0, 0, 1920, 1080, 1, 1, 1920, 720, false, true);
     assert(f.w == 1280 && f.h == 720 && f.src_w == 1920 && f.src_h == 1080);
-    /* 720p (Wi-Fi): its own size; a 2.39:1 film fills (crops under 15 %) at the source's resolution */
+    /* 720p, cinema and vertical clips retain the whole source. */
     f = fit_frame(0, 0, 1280, 720, 1, 1, 1920, 720, false, true);
     assert(f.w == 1280 && f.h == 720);
     f = fit_frame(0, 0, 1280, 536, 1, 1, 1920, 720, false, true);
-    assert(f.w == 1280 && f.h == 480 && f.src_y == 28 && f.src_h == 480);   /* 8:3, rows cropped */
+    assert(f.w == 1280 && f.h == 536 && f.src_y == 0 && f.src_h == 536);
+    for (auto screen : {1920u, 1600u, 1280u}) {
+        f = fit_frame(0, 0, 720, 1280, 1, 1, screen, 720, false, true);
+        assert(f.src_w == 720 && f.src_h == 1280 && f.w == 404 && f.h == 720);
+        f = fit_frame(0, 0, 960, 720, 1, 1, screen, 720, false, true);
+        assert(f.src_w == 960 && f.src_h == 720 && f.w == 960 && f.h == 720);
+    }
+    f = fit_frame(0, 0, 1280, 640, 1, 1, 1280, 720, false, true);
+    assert(f.w == 1280 && f.h == 640 && f.src_w == 1280 && f.src_h == 640);
     /* the player's box when the layout is not full: 1576x432 */
     f = fit_frame(0, 0, 854, 480, 1, 1, 1576, 432, false, true);
     assert(f.w == 768 && f.h == 432);
@@ -323,6 +331,7 @@ void test_frame_size(const std::string &d, const Stream &s)
     r.dec.fw = 3 * W / 2, r.dec.fh = 3 * H / 2;   /* a new SPS: 96x54 */
     r.run(500);
     assert(head(&h) == 64 + 3 * (3 * W / 2) * (3 * H / 2) * 3 / 2 && h.w == 3 * W / 2 && h.h == 3 * H / 2);
+    assert(r.count("picture") == 1);
     assert(h.seq == r.p->shown && r.p->shown >= before + 14 && r.p->dropped == 0 && !r.p->fatal);
     printf("  frame size follows the decoder: %ux%u, then %ux%u mid-stream\n", W, H, h.w, h.h);
 }

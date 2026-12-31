@@ -180,7 +180,12 @@ function focusTitle(){
  const target=previous||main.querySelector('.actions button,.tile,button');
  if(target){dialFocus(target);returnTitle=''}
 }
-function start(kind,historyItems){page=kind;items=historyItems;render()}
+function start(kind,historyItems,resume){
+ page=kind;items=historyItems;
+ if(!resume)return render();
+ const m=items.find(r=>r.id===resume.id&&r.type===resume.kind)||{id:resume.id,type:resume.kind,title:resume.kind==='tv'?'TV Show':'Movie'};
+ watch(m,resume.s,resume.e,resume.feed,resume.direct,resume.time)
+}
 function switchPage(next){
  if(next==='search'&&page!=='search')searchFrom=page;
  openSearchKeys=next==='search';returnTitle='';clearTimeout(searchTimer);shelves.clear();query='';page=next;current=null;position=0;render()}
@@ -445,7 +450,7 @@ function showStreams(failed){
  select.focus({preventScroll:true});
  select.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
 }
-function watch(m,s=1,e=1,feed=0,direct=true){
+function watch(m,s=1,e=1,feed=0,direct=true,position=0){
  if(!Number.isInteger(feed)||!feeds[feed]){feed=0;direct=true}
  if(active)stopPlayer(false);
  cancelDeferred();
@@ -453,7 +458,7 @@ function watch(m,s=1,e=1,feed=0,direct=true){
  send({op:'cancelCatalogue'});
  for(const id of [...waiting.keys()])receive(id,{error:'Playback started'});
  for(const img of main.querySelectorAll('img[src]'))if(!img.complete)img.removeAttribute('src');
- const prev=record(m),old=prev?.episodes?.[s+'-'+e],t=old?.done?0:Math.floor(old?.time||0);
+ const prev=record(m),old=prev?.episodes?.[s+'-'+e],t=position>0?position:old?.done?0:Math.floor(old?.time||0);
  if(m.type==='tv')put(m,{picked:Date.now(),lastS:s,lastE:e});
  const url=playerURL(m,s,e,feed,t);
  nav.inert=main.inert=true;
@@ -468,6 +473,7 @@ function watch(m,s=1,e=1,feed=0,direct=true){
  box.append(zone,bar);active={m,s,e,direct,frame,origin:url.origin,feed,last:0,resumeAt:t,resumeLength:old?.duration||0,time:t,duration:old?.duration||0};source=feed;
  reveal();
  const ticket=active,alternative=feed===0?1:0;
+ if(!direct)send({op:'embedded',id:m.id,kind:m.type,s,e,feed,time:t});
  if(direct){
    rpc({op:'openPlayer',id:m.id,kind:m.type,s,e,feed,time:t}).then(result=>{
      if(active===ticket&&!result.opened)showStreams(true)
@@ -479,7 +485,7 @@ function watch(m,s=1,e=1,feed=0,direct=true){
    const tip=el('div',null,'switch');tip.id='alternative';
    tip.append(btn('Try stream '+(alternative+1),()=>watch(m,s,e,alternative),'white'),btn('',()=>tip.remove(),'','close','Dismiss'));box.append(tip);
    setTimeout(()=>tip.remove(),12500)
- },16000)
+ },120000)
 }
 function videoTick(t,d,ended,paused=false){
  if(active&&!active.advanced)progress(active,t,d,ended,paused)

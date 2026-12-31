@@ -33,3 +33,21 @@ test('a failed write keeps the service unconfigured',t=>{
  assert.throws(()=>store.set('cinema','a'.repeat(32)));
  assert(!store.configured('cinema'));
 });
+test('USB defaults are available without setup and only explicit overrides persist',t=>{
+ const dir=directory(t),profile=require.resolve('../apps/mgu_browser/personal');
+ const previous=require.cache[profile];
+ t.after(()=>{if(previous)require.cache[profile]=previous;else delete require.cache[profile]});
+ const defaults={sports:'example-sports-value',cinema:'a'.repeat(32)};
+ require.cache[profile]={exports:{defaults},loaded:true};
+ const first=access(dir);
+ assert(!first.personal&&first.configured('sports')&&first.configured('cinema'));
+ assert.equal(first.get('cinema'),defaults.cinema);
+ assert.equal(first.get('sports'),defaults.sports);
+ assert.equal(first.get('constructor'),undefined);
+ assert.equal(first.unlock('invalid'),false);
+ assert.equal(fs.readdirSync(dir).length,0);
+ assert(first.set('sports','example-new-value'));
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'library-settings.json'))),{sports:'example-new-value'});
+ assert.equal(access(dir).get('cinema'),defaults.cinema);
+ assert.equal(access(dir).get('sports'),'example-new-value')
+});

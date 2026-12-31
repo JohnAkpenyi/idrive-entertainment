@@ -14,7 +14,7 @@ for kind in ['movie','tv','sports','recent']:
  </style>""")
  picker=(d/'InputPanel.js.txt').read_text().replace('window.dismissInput=close;', 'window.dismissInput=close;window.isPicking=()=>!!picker;window.isTyping=()=>!!field;')
  bridge=';'+picker+'\n'+(d/'bridge.txt').read_text()
- init="start()" if kind=='sports' else "rpc({op:'init'}).then(items=>start('"+kind+"',Array.isArray(items)?items:[]))"
+ init="start()" if kind=='sports' else "rpc({op:'init'}).then(items=>start('"+kind+"',Array.isArray(items)?items:items.items||[],items.resume))"
  s=s.replace('</script>',bridge+'\n'+init+';\n</script>')
  pages[kind]=s
 (d/'pages.js').write_text("'use strict';module.exports="+json.dumps(pages,ensure_ascii=True)+";\n")

@@ -2,13 +2,14 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../apps/mgu_browser/';
 const Gate=require(root+'park_gate'),Drive=require(root+'drive'),Connection=require(root+'connection'),Dial=require(root+'browser_controller');
-test('foreground is enough: movement, stale and missing vehicle signals do not block',async()=>{
+test('foreground while reversing is reserved for the vehicle camera',async()=>{
  let now=0,visible=true;const h={},provider={available:true};
  const m=Drive.monitor({ui:{isVisible:()=>visible},signals:{watch:async(iface,id,c)=>{Object.assign(h,c);return provider}}},()=>now);
  await Promise.resolve();
  h.statusCarSpeed2({speedVehicleCentreOfGravity:640});
  const gear=v=>h.statusGearboxDrive({statusActualStageDrive:v});
- gear(2);assert(m.tick());
+ gear(2);assert(!m.tick());assert(m.gate.reverseConfirmed);
+ gear(4);assert(m.tick());assert(!m.gate.reverseConfirmed);
  now+=6000;assert(m.tick());
  h.statusCarSpeed2({speedVehicleCentreOfGravity:9999});gear(1);assert(m.tick());
  provider.available=false;assert(m.tick());
@@ -34,12 +35,13 @@ test('rotary wrap, press edges, four tilt directions and spatial focus',()=>{
  const grid=[[0,0],[60,0],[0,50]].map(([x,y])=>({x,y,w:40,h:30}));
  assert.equal(Drive.move(grid,0,'down'),2);assert.equal(Drive.move(grid,0,'right'),1);
 });
-test('saved hotspot retry is rate limited and never replaces an active fallback',async()=>{
+test('only a user-requested reconnect may switch the Store hotspot',async()=>{
  let now=0,joins=0,connected=false;
  const n=new Connection({wifiStatus:async()=>({shared:true,saved:true,ssid:'Phone',connected}),wifiReconnect:async()=>++joins,request:async()=>({https:true})},()=>now);
- await n.refresh();await n.refresh();assert.equal(joins,1);
- now=121000;connected=true;await n.refresh();assert.equal(joins,1);assert(n.internet);
- connected=false;await n.refresh();assert.equal(joins,2);
+ await n.refresh();await n.refresh();assert.equal(joins,0);
+ now=121000;connected=true;await n.refresh();assert.equal(joins,0);assert(n.internet);
+ connected=false;await n.refresh();assert.equal(joins,0);
+ assert(await n.run('reconnect'));assert.equal(joins,1);
 });
 test('Wi-Fi scan and explicit join validate input without retaining password',async()=>{
  let sent=0;
@@ -88,4 +90,51 @@ test('temporary transport failure retries once, access refusal never retries',as
    assert.deepEqual(await load(),{results:[]});assert.equal(codes.length,1);
    lib.clear();assert((await load()).error);assert.equal(codes.length,0);
  }finally{https.get=original;lib.close()}
+});
+
+test('overlapping Reverse and Park selectors retain only audio eligibility until both report Park',async()=>{
+ const signals={};let now=0;
+ const monitor=Drive.monitor({ui:{isVisible:()=>true},signals:{watch:async(i,v,handlers)=>{Object.assign(signals,handlers);return {available:true}}}},()=>now);
+ await Promise.resolve();
+ const gear=g=>signals.statusGearboxDrive({statusActualStageDrive:g});
+ const selection=g=>signals.DataPowerTrain2({statusGearSelectionDrive:g});
+ gear(2);selection('R');assert(!monitor.tick());assert(monitor.gate.reverseConfirmed);
+ gear(1);assert(!monitor.tick());assert(monitor.gate.parkingShift);assert(!monitor.gate.canResume());
+ now+=300;selection(3);assert(monitor.tick());assert(!monitor.gate.parkingShift);assert(!monitor.gate.canResume());
+ signals.statusCarSpeed2({speedVehicleCentreOfGravity:0});assert(monitor.gate.canResume());
+ selection('R');gear(4);assert(!monitor.gate.parkingShift);assert(!monitor.gate.reverseConfirmed);
+});
+
+test('forward selection supports both BMW sources and yields to reverse or provider loss',async()=>{
+ for(const [source,field,gears] of [
+    ['statusGearboxDrive','statusActualStageDrive',['D',4]],
+    ['DataPowerTrain2','statusGearSelectionDrive',['_1',5,13,'_9']]
+ ]){
+    const signals={},provider={available:true};
+    const monitor=Drive.monitor({ui:{isVisible:()=>true},signals:{watch:async(i,v,h)=>{Object.assign(signals,h);return provider}}});
+    await Promise.resolve();
+    for(const gear of gears){
+        signals[source]({[field]:gear});assert(monitor.tick());assert(monitor.gate.forward);
+        assert(!monitor.gate.canResume());signals[source]({[field]:2});assert(!monitor.tick());assert(!monitor.gate.forward)
+    }
+    signals[source]({[field]:gears[0]});provider.available=false;monitor.tick();assert(!monitor.gate.forward)
+ }
+});
+test('optional phone state interrupts on actual calls only and tolerates missing providers',async()=>{
+    const h={},phone={available:true};
+    const ui={isVisible:()=>true},m=Drive.monitor({ui,signals:{watch:async(i,n,c)=>{
+        Object.assign(h,c);return c.aggregatedCallState?phone:{available:true}
+    }}});
+    await Promise.resolve();
+    const call=h.aggregatedCallState;
+    let changes=0;m.gate.onCallChange=()=>{changes++;m.tick()};
+    call('DISCONNECTED');call('CONNECTED');call(null);assert(m.tick());assert.equal(changes,0);
+    for(const state of [1,'active',{value:'DIALING'},'held',2,3,4,'unknown',-1,0.5]){call(state);assert(!m.tick())}
+    assert.equal(changes,1);call({value:0});assert(m.tick());assert.equal(changes,2);
+    call('incoming');assert(!m.tick());phone.available=false;assert(m.tick());
+    const missing=Drive.monitor({ui,signals:{watch:(i,n,c)=>{
+        if(c.aggregatedCallState)throw Error('not supported');
+        return Promise.resolve({available:true})
+    }}});
+    assert(missing.tick())
 });

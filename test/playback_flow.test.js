@@ -11,10 +11,13 @@ test('zero time or an unchanged resume position cannot leave a spinner running',
     const calls=[],a=makeStartup(item=>calls.push(item));
     for(const time of [0,124]){
         a.start(time);
-        for(let i=0;i<16;i++){
+        for(let i=0;i<119;i++){
             a.sample({currentTime:time,playing:true,paused:false});
             t.mock.timers.tick(1000)
         }
+        t.mock.timers.tick(999);
+        assert(!calls.includes(time));
+        t.mock.timers.tick(1)
     }
     assert.deepEqual(calls,[0,124])
 });
@@ -24,7 +27,7 @@ test('progress, cancel and replacement prevent stale source changes',t=>{
     a.start(1);a.start(2);
     a.sample({currentTime:141,playing:true});
     assert(a.sample({currentTime:142,playing:true}));
-    t.mock.timers.tick(18000);a.start(3);a.stop();t.mock.timers.tick(18000);
+    t.mock.timers.tick(121000);a.start(3);a.stop();t.mock.timers.tick(121000);
     assert.deepEqual(calls,[])
 });
 test('alternate player stays on the same authorised title and resume point',()=>{
@@ -88,7 +91,7 @@ test('an incomplete secure probe does not misreport missing Widevine',()=>{
 });
 test('Netflix samples exclude long pauses and keep no title or account data',()=>{
     const c=new Check();
-    c.begin('netflix');
+    c.begin('Netflix');
     assert.equal(c.active.name,'Netflix');
     c.sample({playerMode:true,currentTime:0,playing:true,title:'private'});
     assert.equal(c.active.state,'Player loaded');
@@ -153,4 +156,58 @@ test('all alternate sources retry the same title and timestamp once on the prima
             assert(!other.primary.matches('https://example.org'));
         }
     }
+});
+
+test('slow cinema navigation keeps waiting until playback or the two minute deadline',async t=>{
+    t.mock.timers.enable({apis:['setTimeout','Date']});
+    let fallback=0,played=0;
+    const startup=makeStartup(()=>fallback++);
+    const autoplay=require('../apps/mgu_browser/autoplay')(async()=>{played++},()=>true);
+    for(const kind of ['movie','tv']){
+        startup.start(kind);autoplay.start(startup.waitMs);
+        t.mock.timers.tick(10000);
+        assert(startup.pendingNavigation(Error('Page.navigate: Zeitlimit')));
+        assert(startup.pendingNavigation(Error('The page took too long to open')));
+        assert(startup.pendingNavigation(Error('Browser request timed out')));
+        assert(!startup.pendingNavigation(Error('net::ERR_NAME_NOT_RESOLVED')));
+        t.mock.timers.tick(99000);
+        const sample={playerMode:true,paused:true,currentTime:0,duration:3600};
+        startup.sample(sample);autoplay.media(sample);
+        t.mock.timers.tick(400);await new Promise(r=>setImmediate(r));
+        assert.equal(played,kind==='movie'?1:2);
+        const moving={...sample,paused:false,currentTime:1.5,playing:true};
+        autoplay.media(moving);assert(startup.sample(moving));
+        assert(!startup.pendingNavigation(Error('Page.navigate: Zeitlimit')));
+        t.mock.timers.tick(121000);
+        assert.equal(fallback,0);
+    }
+});
+test('embedded cinema waits two minutes before suggesting a different player',()=>{
+    const pages=require('../apps/mgu_browser/pages');
+    for(const kind of ['movie','tv','recent']){
+        assert.match(pages[kind],/tip\.remove\(\),12500\)\s*\},120000\)/);
+    }
+});
+test('protected service diagnostics use service names without URLs',()=>{
+    const c=new Check();
+    for(const service of ['Disney+','Prime Video','Netflix']){
+        c.begin(service);c.sample({playing:true,currentTime:1,url:'private'});
+        assert.equal(c.active.name,service);
+    }
+    assert(!JSON.stringify(c.rows).includes('private'))
+});
+
+test('cinema autoplay can retry when a placeholder finally receives metadata, respecting a manual stop',async t=>{
+    t.mock.timers.enable({apis:['setTimeout','Date']});
+    let count=0;
+    const a=require('../apps/mgu_browser/autoplay')(async()=>{count++},()=>true);
+    const tick=async ms=>{t.mock.timers.tick(ms);await new Promise(r=>setImmediate(r))};
+    const paused={playerMode:true,paused:true,currentTime:0,duration:0};
+    a.start(120000);a.media(paused);
+    await tick(1300);await tick(2300);await tick(4600);await tick(85000);
+    assert.equal(count,3);
+    a.media({...paused,duration:3000});await tick(400);
+    assert.equal(count,4);
+    a.stop();a.media({...paused,duration:3000});await tick(10000);
+    assert.equal(count,4)
 });

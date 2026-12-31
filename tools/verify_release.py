@@ -11,7 +11,7 @@ def inspect_package(name):
     assert hashlib.sha256(path.read_bytes()).hexdigest()==a['sha256']
     return tarfile.open(path)
 with inspect_package('mgu_browser') as app:
-    for mod in ['browser_client','main','playback','park_gate','touch','native_surface','native_youtube','native_youtube_ui','native_qr']:
+    for mod in ['browser_client','main','key_layout','dial_navigation','access','connection','store_uplink','downloads','library','playback','park_gate','touch','native_surface','native_youtube','native_youtube_ui','native_qr']:
         f=mod+'.js'
         assert app.extractfile('javascript/'+('app.js' if mod=='main' else f)).read()==(Path(__file__).resolve().parents[1]/'apps/mgu_browser'/f).read_bytes()
     assert app.extractfile('javascript/personal.js').read().strip()==b"'use strict';module.exports=null;"
@@ -26,6 +26,11 @@ with inspect_package('entertainment-yt') as service:
     daemon=service.extractfile('files/ytd.js').read()
     assert b'mgu_browser.json' in daemon and b'jap_ridetube.json' not in daemon
     assert b'/run/entertainment-yt/ctl.sock' in daemon
+    assert b"this.setState('paused', true)" in daemon and b'o.vehicleStop = this.vehicleStop === true' in daemon
+    assert (Path(__file__).resolve().parents[1]/'native/audio_notice.js').read_bytes() in daemon
+    assert b'suspendPlayback: true' in daemon and (Path(__file__).resolve().parents[1]/'native/call_hold.js').read_bytes() in daemon
+    assert b'watchNext: true, searchPages: true, feedPages: true' in daemon and b"'search','related','feed'" in daemon
+    assert (Path(__file__).resolve().parents[1]/'native/search_pages.js').read_bytes() in daemon
 print('Verified packaged app, QR encoder, native player, manifest and service files.')
 
 from beem import CDM, SERVICE, ENGINE

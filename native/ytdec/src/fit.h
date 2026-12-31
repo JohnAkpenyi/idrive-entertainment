@@ -2,9 +2,9 @@
  * the source rect it reads, by display aspect (sample aspect ratio included,
  * 0 = square). The decoder's start() uses it; player_test checks it (host).
  *
- * Fit: the picture inside out_w x out_h, black bars around; filled instead
- * when that crops at most 15 % (a 2.35:1 film on the 8:3 screen, not a 16:9
- * one). fill: always cropped to fill it. out_w 0: the source's own size.
+ * Entertainment adaptation: keep the entire picture by default, including
+ * narrow, portrait and cinema sources. Only explicit fill may crop.
+ * out_w 0: the source's own size.
  * no_upscale: the frame is the picture alone (no bars), at most the source's
  * resolution: the renderer scales it on the GPU into the same place. */
 #ifndef YTDEC_FIT_H
@@ -34,7 +34,7 @@ inline Fit fit_frame(uint16_t cx, uint16_t cy, uint16_t cw, uint16_t ch, uint16_
         return f;
     const double sar = sar_w && sar_h ? (double)sar_w / sar_h : 1.0;
     const double src = (double)cw * sar / ch, dst = (double)f.w / f.h;
-    if (fill || (src > dst ? dst / src : src / dst) >= 0.85) {
+    if (fill) {
         if (src > dst) {
             f.src_w = fit_even(cw * dst / src);
             f.src_x = (uint16_t)(cx + ((cw - f.src_w) / 2 & ~1u));
@@ -57,7 +57,9 @@ inline Fit fit_frame(uint16_t cx, uint16_t cy, uint16_t cw, uint16_t ch, uint16_
          * the renderer's fit puts it where the bars did, within a pixel) */
         if (f.pic_h > f.src_h) {
             const uint16_t h = (uint16_t)(f.src_h & ~1u);
-            f.pic_w = (uint16_t)((uint32_t)((double)h * f.pic_w / f.pic_h / 2 + 0.5) * 2);
+            /* Round only once when the source already fits. */
+            const double aspect = fill ? dst : src;
+            f.pic_w = (uint16_t)((uint32_t)(h * aspect / 2 + 0.5) * 2);
             f.pic_h = h;
         }
         if (f.pic_w < 16) f.pic_w = 16;   /* MGVF's smallest frame */

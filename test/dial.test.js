@@ -42,3 +42,17 @@ test('a turn and push together select the new item only once',()=>{
  const feed=(turn,push)=>d.feed({frontRotaryEncoderOperation:turn,frontRotaryEncoderPushButton:push,frontRotaryEncoderDeflection:0});
  feed(31,0);feed(32,1);feed(32,2);feed(32,0);assert.deepEqual(chosen,[1])
 });
+test('YouTube wheel keeps the scroll anchor inside the dialog at both playback widths',()=>{
+ for(const width of [704,800,1280]){
+  const area={w:1600,h:452},view={width,height:Math.round(width*area.h/area.w)};
+  const pointer=nav.scrollPoint(area);
+  const down=nav.wheel(view,1),up=nav.wheel(view,-1,pointer,area);
+  assert.equal(down.options.x,width/2);
+  assert.ok(down.options.y>view.height/2&&down.options.y<view.height);
+  assert.ok(Math.abs(up.options.y-down.options.y)<=1);
+  assert.ok(down.delta>0&&down.delta<view.height/2);
+  assert.equal(up.delta,-down.delta);
+  assert.equal(nav.wheel(view,16).delta,1000);assert.equal(nav.wheel(view,-16).delta,-1000);
+  assert.equal(nav.wheel(view,1,{x:400,y:300},area).options.x,width/4)
+ }
+});

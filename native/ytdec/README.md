@@ -45,7 +45,7 @@ ytdec --dir <folder> --rect <W>x<H> [--fill] [--no-upscale] [--log <file>]
   VP9 frames, one index record per frame (a superframe is one record, passed
   whole), key = a keyframe = a seek and start point.
 - `--rect`: MGVF frame size, default 1280x720; even, 16..2048, `W*H*3` at most
-  12 MiB. Fit (letterbox/pillarbox, black bars) by display aspect, filling instead when that crops at most 15 %; `--fill`
+  12 MiB. Fit the full picture by display aspect with black bars as needed. Only `--fill`
   crops the centre instead.
 - `--no-upscale`: the frame is the picture alone, no bars, at most at the
   source's resolution (rows): a 854x480 video fitted into 1920x720 is a

@@ -2,12 +2,16 @@
   "id": "mgu_browser",
   "title": "Entertainment",
   "description": "ID7 launcher for Movies, TV, YouTube and Sports with the Beem-Net browser service. Protected video requires an authorised module.",
-  "version": "2.1.3",
+  "version": "2.1.26",
   "vendor": "custom",
   "loggingId": "OA9B",
   "maxDiskUsage": 268435456,
   "iconGlyph": "TV",
   "signals": {
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "_optional": "Pause media during phone calls",
+      "aggregatedCallState": "rs"
+    },
     "org.genivi.am.commandinterface.CommandControl": {
       "_optional": "Vehicle speaker output",
       "_instances": "1",

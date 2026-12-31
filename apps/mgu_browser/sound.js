@@ -36,7 +36,9 @@ class Sound{
         if(!this.pending&&!this.timer&&(!this.connected?this.attempt===0:this.now()>=this.nextCheck))this.sync();
     }else if(this.wanted){
         const delay=this.deadline-this.now();
-        if(s.activityUnknown&&delay>0){
+        // A notification may duck a playing tab to silence for a moment.
+        // Only explicit mute, pause or end should release it immediately.
+        if((s.activityUnknown||(this.connected&&s.playing===true))&&delay>0){
             clearTimeout(this.timer);this.timer=null;
             this.hold=setTimeout(()=>this.stop(),delay);
         }else this.stop()

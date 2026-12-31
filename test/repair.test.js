@@ -73,3 +73,16 @@ test('other sources can share the sink and only our own route is released',async
  await assert.rejects(audio.acquire(),/audio-source-busy/);await audio.release();
  assert.deepEqual(owned,[48]);assert.deepEqual(connections.map(c=>c.mainConnectionID),[23,54]);
 });
+test('a short dip in browser audio does not release or request the route again',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let now=0,starts=0,stops=0;
+ const s=new Sound({active:()=>true,note:()=>{},now:()=>now,
+   status:async()=>({route:'mgu-smartx',bridgeReady:true}),
+   route:{async acquire(){starts++},async release(){stops++}}});
+ s.media({playing:true,audible:true});await flush();
+ s.media({playing:true,audible:false});now+=2000;t.mock.timers.tick(2000);
+ s.media({playing:true,audible:true});now+=2000;t.mock.timers.tick(2000);await flush();
+ assert.deepEqual([starts,stops],[1,0]);
+ s.media({playing:true,audible:false});now+=3600;t.mock.timers.tick(3600);await flush();
+ assert.deepEqual([starts,stops],[1,1]);
+});

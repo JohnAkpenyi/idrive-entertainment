@@ -2,6 +2,11 @@
 import argparse,hashlib,json,os,re,subprocess,sys
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
+def require_native(catalog):
+    components={row['id']:row for row in catalog['components']}
+    tool=components['entertainment-yt']
+    components['mgu_browser']['requires'][tool['id']]=tool['version']
+
 def main():
     a=argparse.ArgumentParser()
     mode=a.add_mutually_exclusive_group(required=True)
@@ -9,8 +14,10 @@ def main():
     mode.add_argument('--usb',type=Path,help='directory of verified upstream tool archives')
     a.add_argument('--personal',type=Path,help='local sealed configuration, USB only')
     a.add_argument('--out',type=Path,required=True)
+    a.add_argument('--native-youtube',action='store_true',help='USB only. Install the native YouTube tool with Entertainment')
     a.add_argument('--licensed-cdm',action='store_true',help='USB only. Include the pinned, separately authorised Beem-Net component from the input directory')
     args=a.parse_args()
+    if args.native_youtube and not args.usb:a.error('Automatic native YouTube installation requires a USB build')
     if args.licensed_cdm and not args.usb:a.error('Licensed components require a private USB build')
     if args.personal and not args.usb:a.error('Personal builds require USB mode')
     if args.github and not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+',args.github):a.error('Invalid repository')
@@ -35,5 +42,7 @@ def main():
                version=spec['version'],artifact=dict(name=artifact.name,url=url,size=artifact.stat().st_size,sha256=hashlib.sha256(artifact.read_bytes()).hexdigest()))
     from native_package import package
     catalog['components'][-1:-1]=package(out,base)
+    if args.native_youtube:
+        require_native(catalog)
     (out/'catalog.json').write_text(json.dumps(catalog,indent=2,ensure_ascii=False)+'\n')
 if __name__=='__main__':main()

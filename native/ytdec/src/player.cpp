@@ -163,6 +163,9 @@ void Player::show(Staged &s, int64_t now)
     }
     memcpy(out_->begin(), s.i420.data(), s.i420.size());
     out_->commit();
+    // Entertainment: creation of the shared file alone does not mean it has a picture.
+    if (!shown)
+        emit_("{\"ev\":\"picture\"}");
     shown++;
     last_shown_pts = s.pts;
     if (running()) {

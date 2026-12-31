@@ -21,6 +21,14 @@ jobs:
           node --test test/*.test.js
           python3 test/beem_packaging.py
           python3 tools/verify_release.py dist
+      - name: Check packaged JavaScript against the ID7 runtime
+        run: |
+          set -euo pipefail
+          archive=node-v8.17.0-linux-x64.tar.xz
+          curl -fsSL "https://nodejs.org/dist/v8.17.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "b7f6dd77fb173c8c7c30d61d0702eefc236bba74398538aa77bfa2bb47bddce6  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" node-v8.17.0-linux-x64/bin/node
+          python3 tools/check_node8.py dist "$RUNNER_TEMP/node-v8.17.0-linux-x64/bin/node"
       - name: Publish release assets and then the catalogue
         env:
           GH_TOKEN: ${{ github.token }}

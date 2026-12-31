@@ -7,7 +7,15 @@ function save(file,value){
 }
 function access(dir){
     const local=path.join(dir,'library-settings.json'), saved=read(local,{});
-    const sealed=require('./personal');
+    // The local USB packager can provide defaults. Keep them out of
+    // library-settings.json and allow individual overrides via Library access.
+    const profile=require('./personal');
+    const defaults=profile&&profile.defaults;
+    const sealed=defaults?null:profile;
+    function get(k){
+        if(k!=='sports'&&k!=='cinema')return;
+        return saved[k]||(defaults?defaults[k]:undefined)
+    }
     function commit(values){
         const next=Object.assign({},saved,values);
         save(local,next);
@@ -24,7 +32,7 @@ function access(dir){
             return commit({cinema:pair.cinema,sports:pair.sports});
         }catch(e){return false}
     }
-    return {read,save,unlock,personal:!!sealed,configured:k=>!!saved[k],get:k=>saved[k],
+    return {read,save,unlock,personal:!!sealed,configured:k=>!!get(k),get,
         set:(k,v)=>{
             if(typeof v!=='string')return false;
             if(k==='cinema'&&/^[a-f0-9]{32}$/i.test(v))return commit({cinema:v.toLowerCase()});

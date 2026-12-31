@@ -11,6 +11,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root/'tools'))
 import beem
+import build
 
 
 class CatalogTest(unittest.TestCase):
@@ -35,6 +36,14 @@ class CatalogTest(unittest.TestCase):
             data = (self.usb/a['name']).read_bytes()
             a.update(size=len(data),sha256=hashlib.sha256(data).hexdigest())
         self.component = self.usb/self.rows[beem.CDM]['artifact']['name']
+
+    def test_usb_youtube_dependency_preserves_browser_requirements(self):
+        app=self.rows['mgu_browser']
+        previous=dict(app['requires'])
+        self.assertNotIn('entertainment-yt',previous)
+        self.catalog['components'].append(dict(id='entertainment-yt',version='0.1.0',optional=True))
+        build.require_native(self.catalog)
+        self.assertEqual(app['requires'],{**previous,'entertainment-yt':'0.1.0'})
 
     def test_default_skips_even_present_component(self):
         app = beem.prepare(self.catalog,self.out,self.usb,'')

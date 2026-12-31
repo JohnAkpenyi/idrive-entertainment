@@ -82,10 +82,10 @@ button:hover,button:focus-visible{background:#272b32}
 .side button:first-child{background:none;padding-left:0}
 header.player{position:absolute;top:0;left:0;right:0;z-index:5;height:auto;justify-content:space-between;padding:.9em 2vw 2.6em;background:linear-gradient(#000c,transparent);pointer-events:none;transition:opacity .28s}
 .player .side{max-width:76%;min-width:0}
-.player .side button:first-child,.player select{pointer-events:auto;padding:.62em .98em;border-radius:2em;border:0;color:white;font:inherit;font-weight:540;background:#19191db0;backdrop-filter:blur(14px);cursor:pointer}
+.player .side button:first-child,.player .source button,.player select{pointer-events:auto;padding:.62em .98em;border-radius:2em;border:0;color:white;font:inherit;font-weight:540;background:#19191db0;backdrop-filter:blur(14px);cursor:pointer}
 .player strong{font-weight:540;text-shadow:0 1px 5px #000}
 .player.hide{opacity:0}
-.player.hide .side button,.player.hide select{pointer-events:none}
+.player.hide button,.player.hide select{pointer-events:none}
 #hot{position:absolute;z-index:4;top:0;left:0;width:100%;height:1.45em;cursor:pointer}
 .screen{height:100vh}
 #app:has(.screen){background:black}
@@ -95,7 +95,7 @@ header.player{position:absolute;top:0;left:0;right:0;z-index:5;height:auto;justi
 'use strict';
 const app=document.getElementById('app');
 const symbols={'football':'⚽','american-football':'🏈','aussie-rules':'🏉',badminton:'🏸',baseball:'⚾',basketball:'🏀',boxing:'🥊',cricket:'🏏',cycling:'🚴',handball:'🤾',hockey:'🏒',motorsport:'🏎️',rugby:'🏉',tennis:'🎾',volleyball:'🏐'};
-let sports=[],sport=null,openGrid=false;
+let sports=[],sport=null,openGrid=false,returnMatch=null;
 let state='start',games=[],selected=0,request=0,timer;
 function el(tag,text,cls){
  const e=document.createElement(tag);
@@ -138,11 +138,16 @@ function handle(id,data){
 
  if(data.sports){
    sports=data.sports;
+   if(data.resume){
+     sport=sports.find(s=>s.allowed&&s.id===data.resume.sport);
+     if(sport){returnMatch=data.resume;refresh(true);return}
+   }
    sport=sports.find(s=>s.allowed&&s.id===sport?.id)||sports.find(s=>s.allowed);
    if(openGrid||sports.filter(s=>s.allowed).length>1)showSports();else refresh();
    return
  }
  if(data.error){
+   returnMatch=null;
    const retryPlan=state==='checking';const back=state==='player';clear(back?'sourceError':'error');
    const box=center(back?'Stream unavailable':'Couldn’t load matches',data.error);
    const retry=btn(back?'Choose another match':'Try again',()=>back?showList():retryPlan?catalogue(openGrid):refresh(),'green');
@@ -151,7 +156,13 @@ function handle(id,data){
  if(data.matches){
    
    const last=games[selected]?.id;
-   games=data.matches;selected=Math.max(0,games.findIndex(m=>m.id===last));showList()
+   games=data.matches;
+   if(returnMatch){
+     const previous=returnMatch;returnMatch=null;
+     selected=games.findIndex(m=>m.id===previous.id);
+     if(selected>=0)return watch(previous.source)
+   }
+   selected=Math.max(0,games.findIndex(m=>m.id===last));showList()
  }else if(data.sources){play(data.sources,data.active)}
 }
 function showList(){
@@ -195,6 +206,7 @@ function play(sources,active=0){
  sources.forEach((src,i)=>select.add(new Option('Stream '+(i+1),src.id)));
  select.value=sources[active].id;select.setAttribute('aria-label','Stream');
  select.onchange=()=>watch(select.value);
+ holder.append(btn('Reload',reload));
  if(sources.length>1)holder.append(select);
  const head=app.querySelector('header');
  const hot=el('div');hot.id='hot';

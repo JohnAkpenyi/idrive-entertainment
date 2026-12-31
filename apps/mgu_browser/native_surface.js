@@ -28,10 +28,10 @@ function surface(display,stat){
         }
         return true
     }
-    function draw(c,height){
+    function draw(c,height,width=1600){
         if(!last||last.gpu!==display.gpu||!last.gpu.ready||!display.active('MAIN'))return;
         c._grow(7);
-        const i=c.n;c.u[i]=19;c.f[i+1]=0;c.f[i+2]=0;c.f[i+3]=1600;
+        const i=c.n;c.u[i]=19;c.f[i+1]=0;c.f[i+2]=0;c.f[i+3]=width;
         c.f[i+4]=height;c.f[i+5]=0;c.u[i+6]=id;c.n+=7
     }
     return {drop,sync,draw}

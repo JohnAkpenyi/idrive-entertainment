@@ -12,16 +12,88 @@ function loginCode(c,url){
 module.exports=function drawNative(p,c,h,button,text,surface,search,back){
     const muted='#acb8ca',accent='#93ebd4',selected='#164d44';
     function key(x,w,title,action,id,colour){button(x,18,w,60,title,action,'yt-'+id,colour)}
+    if(p.view==='held'){
+        const saved=p.held,ready=p.canResumeHeld();
+        const status=saved.pendingUntil?'Pausing…':ready?'Paused':'Paused · Waiting to resume';
+        text(short(saved.title,60),800,171,34,null,'center');
+        text(clock(saved.at)+'   ·   '+status,800,243,25,muted,'center');
+        if(ready)button(530,310,255,68,'Resume',()=>p.resumeHeld(),'yt-call-resume',selected);
+        button(ready?815:670,310,255,68,'Apps',back,'yt-call-cancel');
+        return
+    }
+    if(p.view==='interrupted'){
+        const saved=p.interrupted,ready=p.returnReady();
+        text(short(saved.title,60),800,171,34,null,'center');
+        if(p.driving()){
+            const paused=saved.audioPaused||saved.vehicleStop;
+            const status=!p.audioOnly?'Playback paused':paused?'Audio paused':'Audio only';
+            text(clock(saved.at)+'   ·   '+status,800,243,25,muted,'center');
+            if(p.audioOnly)button(530,310,255,68,paused?'Play':'Pause',()=>p.toggleAudio(),'yt-audio-toggle',selected);
+            button(p.audioOnly?815:670,310,255,68,'Apps',back,'yt-interrupt-cancel');
+            return
+        }
+        const status=!ready?'Waiting to resume':saved.automatic?'Resuming…':'Paused';
+        text(clock(saved.at)+'   ·   '+status,800,243,25,muted,'center');
+        const manual=ready&&!saved.automatic;
+        if(manual)button(530,310,255,68,'Resume',()=>p.resumeInterrupted(),'yt-resume',selected);
+        button(manual?815:670,310,255,68,'Apps',back,'yt-interrupt-cancel');
+        return
+    }
+    if(p.view==='recover'){
+        text(short(p.title,58),800,h/2-76,30,null,'center');
+        text(p.recoveryLabel(),800,h/2-15,26,accent,'center');
+        button(670,h/2+40,260,68,'Cancel',back,'yt-retry-cancel');
+        return
+    }
+    if(p.view==='next'){
+        const item=p.nextItem;
+        const seconds=Math.max(1,Math.ceil((p.deadline-p.now())/1000));
+        text(item?'Up next in '+seconds+' s':'Finding the next video…',800,135,28,accent,'center');
+        if(item){
+            text(short(item.title||'YouTube',65),800,208,34,null,'center');
+            text(short(item.channel,54),800,257,24,muted,'center');
+            button(530,320,260,68,'Play now',()=>p.playNext(),'yt-next-play',selected)
+        }
+        button(item?810:670,320,260,68,'Cancel',back,'yt-next-cancel');
+        return
+    }
     if(p.view==='player'){
-        if(p.picture)surface.draw(c,h);
-        else text('Starting video…',800,h/2,32,muted,'center');
+        c.roundRect(0,0,1600,h,0,'#000000');
+        const width=p.sideOpen?1040:1600;
+        if(p.picture)surface.draw(c,h,width);
+        else text(p.loading(),width/2,h/2,32,muted,'center');
+        if(p.sideOpen){
+            const items=p.sideItems(),row=Math.floor((h-84)/3);
+            c.roundRect(width,0,560,h,0,'#0d111a');
+            text('Suggested',1062,49,29);
+            if(!items.length)text(!p.asked||p.relatedPending?'Loading…':'No suggestions',1320,h/2,25,muted,'center');
+            items.forEach((item,i)=>{
+                const y=76+i*row,mid=y+(row-10)/2;
+                button(1056,y,528,row-10,'',()=>p.chooseSide(item),'yt-side-'+item.id,i===p.sideIndex%3?selected:'#191e27');
+                const w=Math.min(174,Math.floor((row-24)*16/9)),height=Math.round(w*9/16);
+                if(p.sideThumbs[item.id])c.image(905+i,1068,Math.round(mid-height/2),w,height);
+                else c.roundRect(1068,Math.round(mid-height/2),w,height,7,'#090c11');
+                const title=String(item.title||'YouTube'),x=1086+w;
+                let cut=title.length>23?title.lastIndexOf(' ',23):title.length;
+                if(cut<9)cut=23;
+                text(title.slice(0,cut),x,mid-18,21);
+                text(short(title.slice(cut).trim(),23),x,mid+7,21);
+                text(short(item.channel,26),x,mid+33,18,muted)
+            });
+            if(p.suggestions.length>3){
+                text((p.sidePage+1)+' / '+Math.ceil(p.suggestions.length/3),1302,47,20,muted,'center');
+            }
+            button(1436,11,147,52,'Hide',()=>p.hideSide(),'yt-side-hide');
+            return
+        }
         if(!p.timelineVisible()){
             c.target(0,0,1600,h,()=>{p.shown=p.now()+3500},'native-show');return
         }
         c.roundRect(26,8,1548,80,16,'#10141d');
         key(40,130,p.state==='playing'?'Pause':'Play',()=>p.toggle(),'toggle',selected);
-        key(182,119,'−10 s',()=>p.seek(-1),'rewind');key(313,119,'+10 s',()=>p.seek(1),'forward');
-        text(short(p.title,43),462,57,24);
+        key(182,119,'-10 s',()=>p.seek(-1),'rewind');key(313,119,'+10 s',()=>p.seek(1),'forward');
+        text(short(p.title,p.watchNext?31:43),462,57,24);
+        if(p.watchNext)key(1018,200,'Suggested',()=>p.openSide(),'suggested');
         key(1230,175,'Browser',()=>p.fallback(),'browser');key(1418,141,'Back',back,'back');
         c.roundRect(32,h-67,1536,55,14,'#10141d');
         text(clock(p.elapsed),60,h-32,23);
@@ -43,8 +115,16 @@ module.exports=function drawNative(p,c,h,button,text,surface,search,back){
             button(535,286,235,64,'Sign out',()=>p.signOut(),'signout')
         }else{
             text(p.error||({connecting:'Opening YouTube…',login:'Getting a code…',logout:'Signing out…'})[p.view]||'Unavailable',800,230,30,null,'center');
-            if(p.view==='error')button(537,287,230,65,'Try again',()=>p.play({id:p.id,title:p.title}),'retry',selected);
-            if(p.error)button(p.view==='error'?800:675,287,250,65,'Open browser',()=>p.fallback(),'browser')
+            if(p.view==='error'){
+                const retry=quality=>p.retryPlayback(quality);
+                button(537,287,230,65,'Try again',()=>retry(p.quality),'retry',selected);
+                if(p.playQuality>360){
+                    const lower=p.playQuality===720?480:360;
+                    button(537,369,513,65,'Try '+lower+'p',()=>retry(lower),'lower-quality')
+                }
+            }
+            if(p.view==='lost')button(507,287,260,65,'Retry native',()=>p.open(),'retry-native',selected);
+            if(p.error)button(p.view==='lost'||p.view==='error'?800:675,287,250,65,'Open browser',()=>p.fallback(),'browser')
         }
         key(1380,173,'Back',back,'back');return
     }
@@ -54,7 +134,7 @@ module.exports=function drawNative(p,c,h,button,text,surface,search,back){
         key(399,133,'Home',()=>p.browse('home'),'home');
         key(545,205,'Subscriptions',()=>p.browse('subs'),'subs')
     }else text('YouTube',422,59,31);
-    key(773,150,p.quality+'p',()=>{p.quality=({480:720,720:360,360:480})[p.quality]},'quality');
+    key(773,150,p.quality+'p',()=>{p.quality=({720:480,480:360,360:720})[p.quality]},'quality');
     key(936,191,p.signed?'Sign out':'Sign in',()=>p.login(),'account');
     key(1140,197,'Browser',()=>p.fallback(),'browser');
     key(1350,207,'Apps',p.ui.home,'apps');
@@ -73,7 +153,7 @@ module.exports=function drawNative(p,c,h,button,text,surface,search,back){
         text(short(item.channel,20),x+16,448,19,muted);
         if(item.duration_s>0)text(clock(item.duration_s*1000),x+346,448,18,muted,'right')
     });
-    function skip(n){p.page+=n;p.load();p.ui.focus(p.ui.first())}
-    if(p.page)button(1132,94,196,55,'Previous',()=>skip(-1),'previous');
-    if((p.page+1)*4<p.items.length)button(1342,94,215,55,'Next',()=>skip(1),'next')
+    const first=p.base+p.page*4+1,last=first+p.visible().length-1;
+    const hint=p.fetching?'Loading more…':p.retryMore?'Scroll to retry':!p.more&&last===p.base+p.items.length?'End of results':'';
+    text((hint?hint+'   ·   ':'')+first+'–'+last,1556,139,22,muted,'right')
 };

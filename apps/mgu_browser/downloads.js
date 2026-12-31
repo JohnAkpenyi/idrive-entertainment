@@ -43,7 +43,7 @@ function attempt(hostname,route,headers,lease,limit,job){
                 });
                 if(decoded!==res)res.pipe(decoded);
             });
-            req.on('error',e=>finish(['ETIMEDOUT','EAI_AGAIN','ECONNRESET','EPIPE'].includes(e.code)?'retry':true));
+            req.on('error',e=>finish(['ETIMEDOUT','EAI_AGAIN','ECONNRESET','EPIPE','ENETUNREACH','EHOSTUNREACH','EADDRNOTAVAIL','ENETDOWN'].includes(e.code)?'retry':true));
         }
         const servers=lease&&Array.isArray(lease.dns)&&lease.dns.filter(net.isIPv4);
         if(servers&&servers.length){
@@ -90,12 +90,13 @@ class Downloads {
         return job.promise;
     }
     async fetch(job,host,path,headers,lease){
-        try{return await attempt(host,path,headers,lease,9500,job)}
+        const current=()=>typeof lease==='function'?lease():lease;
+        try{return await attempt(host,path,headers,current(),9500,job)}
         catch(e){
             if(!e.transient||job.stopped)throw e;
             await new Promise(resolve=>setTimeout(resolve,350));
             if(job.stopped)throw e;
-            return attempt(host,path,headers,lease,13000,job);
+            return attempt(host,path,headers,current(),13000,job);
         }
     }
 }

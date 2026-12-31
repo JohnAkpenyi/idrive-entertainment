@@ -1,7 +1,6 @@
 'use strict';
 // Foreground-only gate. The parked-only lock is disabled for now: playback
-// works whenever the app is visible and in the foreground, moving or not,
-// and the launcher header is marked with a moving-test badge. Vehicle
+// works whenever the app is visible and in the foreground, moving or not. Vehicle
 // signals are still recorded but not enforced. Restore the Park and
 // zero-speed checks before returning to a parked-only release.
 // Time still comes from a monotonic clock.
@@ -10,7 +9,7 @@ class ParkGate {
         this.clock = clock || (() => { const t=process.hrtime();return t[0]*1000+t[1]/1e6; });
         this.maxAge = (options && options.maxAgeMs) || 2500;
         this.settle = options && options.settleMs !== undefined ? options.settleMs : 3000;
-        this.speed = null;this.gear = null;this.speedAt = null;this.gearAt = null;
+        this.inCall=false;this.forward=false;this.speed = null;this.gear = null;this.speedAt = null;this.gearAt = null;
         this.since = null;this.visible = false;this.onBlock = null;this.wasAllowed = false;
     }
     setVisible(visible) { this.visible=visible===true;return this.check(); }
@@ -23,7 +22,13 @@ class ParkGate {
         this.gear = raw === 'P' || raw === 1 ? 'P' : null;
         this.gearAt=this.clock();return this.check();
     }
-    unavailable() { this.speed=null;this.gear=null;this.since=null;return this.check(); }
+    unavailable() { this.speed=null;this.gear=null;this.forward=this.reversing=this.reverseConfirmed=this.parkingShift=false;this.since=null;return this.check(); }
+    // Only for automatic return from an interruption. Speed is polled,
+    // gear is notify-only and invalidated when its provider disappears.
+    canResume() {
+        const age=this.clock()-this.speedAt;
+        return this.visible&&this.gear==='P'&&this.speed===0&&this.speedAt!==null&&this.speedAt>=this.since&&age>=0&&age<=this.maxAge;
+    }
     reason() {
         if (!this.visible) return 'Browser is in the background';
         return null;

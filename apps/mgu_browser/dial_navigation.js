@@ -23,4 +23,15 @@ function move(point,action,delta,area){
     const y=point.y+(action==='up'?-20:action==='down'?20:0);
     return {x:Math.min(area.w-4,Math.max(4,x)),y:Math.min(area.h-4,Math.max(4,y))}
 }
-module.exports={wantsDial,row,move};
+// Anchor below YouTube's fixed dialog header. Keep a little overlap even
+// on the short ID7 viewport, and aim the pointer at the same content area.
+function scrollPoint(size){
+    return {x:Math.round(size.w/2),y:Math.round(size.h*0.6)}
+}
+function wheel(view,steps,point,area){
+    const x=point?Math.round(point.x*view.width/area.w):Math.round(view.width/2);
+    const y=point?Math.round(point.y*view.height/area.h):Math.round(view.height*0.6);
+    const distance=Math.round(view.height*0.47)*steps;
+    return {delta:Math.max(-1000,Math.min(1000,distance)),options:{x,y}}
+}
+module.exports={wantsDial,row,move,scrollPoint,wheel};
