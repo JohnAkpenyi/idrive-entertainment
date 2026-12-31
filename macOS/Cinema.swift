@@ -25,7 +25,7 @@ final class Cinema {
     private var searchTask:URLSessionDataTask?
     func cancelDownloads(){tasks.forEach{$0.cancel()};tasks=[];searchTask=nil}
     static let base=URL(string:"http://127.0.0.1:49285/library/")!
-    static let playerHosts = ["vidlink.pro", "vidsrc.sh", "vidsrc.me", "vidsrc.dev", "vidsrc.cc", "embed.su", "vidsrc.icu", "autoembed.cc", "vidsrc.to", "stellarconductornexus.com", "keepfast.st"]
+    static let playerHosts = ["vidlink.pro", "vidsrc.sh", "vidsrc.me", "vidsrc.cc", "vidsrc.icu", "autoembed.cc", "vidsrc.to", "stellarconductornexus.com", "keepfast.st"]
     static func permits(_ url:URL?)->Bool{
         guard let url,url.scheme=="https",url.port==nil,url.password==nil,url.user==nil,let host=url.host?.lowercased() else{return false}
         return playerHosts.contains(host)

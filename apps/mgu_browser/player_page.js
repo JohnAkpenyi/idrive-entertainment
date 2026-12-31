@@ -3,7 +3,7 @@ const URL=require('url').URL;
 // The catalogue requests an indexed player and numeric title identifiers.
 // Never accept a URL, hostname or arbitrary query from a page.
 const roots=['https://vidlink.pro/','https://vidsrc.sh/embed/','https://vidsrc.me/embed/',
-    'https://vidsrc.dev/embed/','https://vidsrc.cc/v2/embed/','https://embed.su/embed/',
+    null,'https://vidsrc.cc/v2/embed/',null,
     'https://vidsrc.icu/embed/','https://autoembed.cc/embed/','https://vidsrc.to/embed/'];
 function player(m){
     const positive=n=>Number.isSafeInteger(n)&&n>0&&n<1e10;
@@ -22,6 +22,6 @@ function player(m){
             return address===base||(m.feed===2&&address===roots[1]+path)
         }catch(e){return false}
     };
-    return {url:base+query,matches,number:m.feed+1}
+    return {url:base+query+(m.feed===0?'&player=jw':''),fallback:m.feed===0?base+query+'&player=default':null,matches,number:m.feed+1}
 }
 module.exports=player;

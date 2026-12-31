@@ -2,7 +2,7 @@ from pathlib import Path
 import json
 d=Path(__file__).resolve().parents[1]/'apps/mgu_browser'
 pages={}
-for kind in ['movie','tv','sports']:
+for kind in ['movie','tv','sports','recent']:
  s=(d/('Sports.html.txt' if kind=='sports' else 'Cinema.html.txt')).read_text()
  s=s.replace("default-src 'none';","default-src 'none'; connect-src 'self';")
  s=s.replace('frame.allowFullscreen=true;',"""frame.allowFullscreen=true;frame.sandbox='allow-scripts allow-same-origin allow-presentation';frame.referrerPolicy='no-referrer';""")

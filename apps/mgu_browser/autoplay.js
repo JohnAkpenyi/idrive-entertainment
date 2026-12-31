@@ -20,7 +20,7 @@ module.exports=function autoplay(play,allowed){
     }
     function media(s){
         if(!deadline)return;
-        if(s.ended||s.playing||Date.now()>deadline)return stop();
+        if(s.ended||(s.playing&&(!Number.isFinite(s.currentTime)||s.currentTime>0))||Date.now()>deadline)return stop();
         state=s;schedule()
     }
     return {start,stop,media}

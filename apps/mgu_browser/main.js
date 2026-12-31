@@ -6,15 +6,15 @@ const Browser=require('./browser_client'),Dial=require('./browser_controller'),A
 const shutdown=require('./browser_shutdown'),Connection=require('./connection');
 const URL=require('url').URL, zlib=require('zlib');
 const navigation=require('./dial_navigation');
+const youtube=require('./youtube');
 const playbackStatus=require('./playback');
 const sessions=require('./sessions');
-const crunchyroll=require('./crunchyroll');
 const services=[
  ['Movies','movie','#090a0d'],
  ['TV Shows','tv','#090a0d'],
- ['Sports','sports','#090a0d'],
- ['Crunchyroll','https://www.crunchyroll.com/','#362014',['www.crunchyroll.com','crunchyroll.com','sso.crunchyroll.com']],
  ['YouTube','https://m.youtube.com/','#23242b',['youtube.com','www.youtube.com','m.youtube.com','consent.youtube.com','accounts.google.com','accounts.youtube.com','consent.google.com','myaccount.google.com']],
+ ['Sports','sports','#090a0d'],
+ ['History','recent','#090a0d'],
  ['Netflix','https://www.netflix.com/gb/','#201118',['netflix.com','www.netflix.com']],
  ['Prime Video','https://www.primevideo.com/','#0b375e',['www.primevideo.com','primevideo.com','www.amazon.com','www.amazon.co.uk','amazon.co.uk','amazon.com']],
  ['Disney+','https://www.disneyplus.com/en-gb','#073944',['www.disneyplus.com','disneyplus.com','login.disney.com','my.disney.com','auth.disney.com']]
@@ -22,6 +22,7 @@ const services=[
 mgu.run({async start(ctx){
  const ui=ctx.ui, display=ctx.display;
  require('./browser_layout')(display);
+ const check=new (require('./playback_check'))();
  const pacing=new (require('./frame_pacing'))();
  const uploadPending=()=>{
     const socket=display.gpu&&display.gpu.sock;
@@ -30,10 +31,16 @@ mgu.run({async start(ctx){
  const monitor=drive.monitor(ctx),gate=monitor.gate,browser=new Browser({gate,uploadPending}),net=new Connection(browser);
  const vault=require('./access')(ctx.dataDir);
  let cursor=null,holding=false,preferredTool='';
- let direct=null,localTab='',popup='',failure='',closingTimer=null,startupTimer=null;
- let watching=false,resizeAfter=0,lastProgress=0;
+ let direct=null,localTab='',popup='',failure='',closingTimer=null;
+ let watching=false,resizeAfter=0,lastProgress=0,videoId='';
+ function isYouTube(){return screen==='web'&&remote&&services[which][0]==='YouTube'}
+ function ytNavigate(url){
+    if(!isYouTube()||popup||!gate.check().allowed)return;
+    cursor=null;editing=false;toolbar=false;index=0;
+    return browser.navigate(url)
+ }
  const autoplay=require('./autoplay')(()=>browser.mediaAction('play'),
-    ()=>watching&&screen==='web'&&!remote&&!popup&&!failure&&gate.check().allowed);
+    ()=>((watching&&!remote)||(isYouTube()&&videoId))&&screen==='web'&&!popup&&!failure&&gate.check().allowed);
  const library=require('./library')(ctx.dataDir,vault,()=>gate.check().allowed,home,active=>{
     if(direct)return;
     pacing.reset();watching=active;lastProgress=0;if(active)autoplay.start();else autoplay.stop();
@@ -41,7 +48,6 @@ mgu.run({async start(ctx){
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
  let wifiReturn=3,dialog=null,backdrop=false;
  let playback='',probeTimer=null,probeId=0;
- let help=false,verifying=false,codeReady=false;
  let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
  let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
  let media={},mediaFocus=1,showUntil=0,toolbar=false,scrollPoint=null,area=null,canBack=false;
@@ -57,12 +63,13 @@ mgu.run({async start(ctx){
     active:()=>screen==='web'&&!popup&&gate.check().allowed});
  function note(s){toast=s;until=Date.now()+3700}
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
- function mode(name,i){help=verifying=false;preferredTool='';cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
+ function mode(name,i){cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
  function release(){return sound.stop()}
  function reset(){
+    check.stop();
     clearTimeout(probeTimer);probeId++;playback='';
-    clearTimeout(startupTimer);clearTimeout(closingTimer);direct=null;localTab=popup=failure='';
-    pacing.reset();++session;watching=false;autoplay.stop();library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
+    startup.stop();clearTimeout(closingTimer);direct=null;localTab=popup=failure='';
+    videoId='';pacing.reset();++session;watching=false;autoplay.stop();library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
     editing=false;mode('apps',which);dial.reset()
  }
  function home(){
@@ -93,7 +100,6 @@ mgu.run({async start(ctx){
     note('Saved on this head unit')
  }
  function back(){
-    if(help){closeHelp();return}
     if(cursor){cursor=null;return}
     if(dialog){closeAccess();return}
     if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
@@ -103,7 +109,8 @@ mgu.run({async start(ctx){
         if(!remote&&library.send('back'))return;
         if(remote&&canBack)return safe(()=>browser.back());
         home()
-    }else if(screen==='scan')mode('wifi');
+    }else if(screen==='check')mode('wifi',5);
+    else if(screen==='scan')mode('wifi');
     else if(screen==='apps')safe(()=>ui.close('MAIN'));
     else mode('apps',which)
  }
@@ -112,6 +119,11 @@ mgu.run({async start(ctx){
  }
  async function submit(){
     const purpose=keyboard,str=draft;draft='';keyboard=null;index=0;targets=[];
+    if(purpose==='youtube'){
+        const url=youtube.search(str);
+        if(!url){typeField('youtube');note('Enter a search term.');return}
+        return ytNavigate(url)
+    }
     if(purpose==='web'){if(str)await browser.text(str);await browser.key('Enter');return}
     if(purpose==='ssid'){
         if(!Connection.validSSID(str)){typeField('ssid',str);note('Enter a valid Wi-Fi name');return}
@@ -138,6 +150,7 @@ mgu.run({async start(ctx){
     if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
     const seq=++session;
     mode('web');failure='';remote=!!item[3];frame=null;media={};viewport='';canBack=false;
+    if(isYouTube())pacing.reset(800);
     try{
         const url=remote?item[1]:await library.open(item[1]);
         if(seq!==session||!gate.check().allowed)return;
@@ -153,16 +166,32 @@ mgu.run({async start(ctx){
         if(active()){if(warning)note(warning);queueProbe()}
     }catch(e){if(session===seq){home();note('Could not open this service. Check Wi-Fi or retry.')}}
  }
+ const startup=require('./startup')(recoverPlayer);
+ function recoverPlayer(item){
+    if(item!==direct||item.leaving||!gate.check().allowed)return;
+    check.fail();
+    if(popup||!item.started){leavePlayer('failed');return}
+    if(!item.progress&&!item.second&&item.page.fallback){
+        item.second=true;lastProgress=0;
+        note('No video yet. Trying the other player…');
+        startPlayer(item);
+        browser.navigate(item.page.fallback).catch(()=>{if(item===direct)leavePlayer('failed')});
+        return
+    }
+    leavePlayer('failed')
+ }
+ function respectPause(){
+    if(direct&&media.playing&&!media.paused&&media.currentTime>0){
+        startup.stop();direct.progress=true
+    }
+ }
  function startPlayer(item){
-    clearTimeout(startupTimer);autoplay.start();
-    startupTimer=setTimeout(()=>{
-        if(item===direct&&!item.leaving&&!popup&&gate.check().allowed)
-            note('If the video has stalled, select Reload or Change.')
-    },18000)
+    check.begin(item.page.number,item.second);
+    item.progress=false;startup.start(item);autoplay.start()
  }
  function resetView(){
-    pacing.reset();
-    clearTimeout(startupTimer);
+    check.stop();pacing.reset();
+    startup.stop();
     cursor=null;frame=null;media={};viewport='';area=null;keyboard=null;draft='';editing=false;
     canBack=false;toolbar=false;index=0;targets=[];autoplay.stop();watching=false;release()
  }
@@ -183,7 +212,7 @@ mgu.run({async start(ctx){
         return true
     }catch(e){
         if(item===direct){
-            if(item.id)leavePlayer('failed');
+            if(item.id){if(!item.second)recoverPlayer(item);return true}
             else{direct=null;resetView();if(localTab)safe(()=>browser.selectTab(localTab))}
         }
         return false
@@ -204,21 +233,8 @@ mgu.run({async start(ctx){
     item.leaving=action;resetView();closePlayer(item);
     closingTimer=setTimeout(()=>{if(direct===item){home();note('Player did not respond. Open the app again.')}},5500)
  }
- function needsDRM(){return screen==='web'&&remote&&['Netflix','Prime Video','Disney+','Crunchyroll'].includes(services[which][0])}
- function animePage(){return screen==='web'&&remote&&services[which][0]==='Crunchyroll'}
- function openHelp(){
-    if(!animePage()||popup||failure||media.fullscreen)return;
-    if(!codeReady){
-        const code=crunchyroll.phoneCode();
-        record.setImage(810,code.size,code.size,code.rgba);codeReady=true
-    }
-    browser.cancelController();cursor=scrollPoint=null;toast='';targets=[];preferredTool='';
-    help=toolbar=true;index=0
- }
- function closeHelp(){
-    help=toolbar=false;targets=[];index=0;preferredTool='';scrollPoint=null
- }
- function queueProbe(manual,immediate){
+ function needsDRM(){return screen==='web'&&remote&&services[which][0]!=='YouTube'}
+ function queueProbe(manual){
     if(!needsDRM())return;
     clearTimeout(probeTimer);
     const id=++probeId;
@@ -229,7 +245,7 @@ mgu.run({async start(ctx){
        if(id!==probeId||!needsDRM()||!gate.check().allowed)return;
        playback=playbackStatus(caps);
        if(manual)note(playback);
-    },manual||immediate?0:1800)
+    },manual?0:1800)
  }
  function checkURL(url){
     if(screen!=='web'||popup||!url||url==='about:blank')return;
@@ -248,18 +264,24 @@ mgu.run({async start(ctx){
  browser.on('ready',()=>{ready=true;lastRefresh=0});
  browser.on('fault',()=>{
     if(screen!=='web'||popup)return;
-    if(direct){leavePlayer('failed');return}
+    if(direct){recoverPlayer(direct);return}
     if(!browser.child){home();note('Browser stopped. Open the app again.');return}
-    if(help)closeHelp();
     autoplay.stop();failure='Page unavailable. Check Wi-Fi or try again.';frame=null;toolbar=true;index=0;release()
  });
  browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
  browser.on('network',s=>{if(!net.pending&&s&&typeof s.https==='boolean')net.internet=s.https});
- browser.on('navigation',url=>{cursor=null;verifying=false;checkURL(url);if(!popup&&needsDRM())queueProbe()});
- browser.on('navigationState',s=>{
-    canBack=!!s.canBack;checkURL(s.url);
-    if(!popup&&animePage())verifying=crunchyroll.verification(s.title)
+ browser.on('navigation',url=>{
+    cursor=null;checkURL(url);
+    if(!popup&&needsDRM())queueProbe();
+    if(!popup&&isYouTube()){
+        const next=youtube.video(url);
+        if(next!==videoId){
+            videoId=next;
+            if(next){check.begin(0);autoplay.start()}else{check.stop();autoplay.stop()}
+        }
+    }
  });
+ browser.on('navigationState',s=>{canBack=!!s.canBack;checkURL(s.url)});
  browser.on('tabSelected',t=>{
     if(screen!=='web')return;
     if(t.popup){
@@ -285,25 +307,27 @@ mgu.run({async start(ctx){
     // popup or a new view needs a full refresh before cropping again.
     const dirty=frame&&!missedFrame?f.dirty:null;
     missedFrame=false;frame=f;record.setImage(700,f.width,f.height,f.rgba);bridge.markDirty(700,dirty);
-    const playing=media.playing&&!media.paused&&(watching||media.playerMode||media.fullscreen);
+    const playing=media.playing&&!media.paused&&(watching||media.playerMode||media.fullscreen||!!videoId);
     const gpu=display.active('MAIN')&&display.gpu;
-    if(pacing.arrive(Date.now(),playing,gpu,display.tickT)&&loop)loop.kick()
+    const now=Date.now();check.frame(now,f.width);
+    if(pacing.arrive(now,playing,gpu,display.tickT)&&loop)loop.kick()
  });
  let editing=false;
  browser.on('input',info=>{
-    if(!remote||popup||help)return;
+    if(!remote||popup)return;
     if(screen==='web'&&info.editable&&!editing&&!keyboard){typeField('web');masked=!!info.password}
     editing=!!info.editable;
  });
  let masked=false;
  browser.on('media',s=>{
     if(screen!=='web'||popup||failure||(direct&&(!direct.started||direct.leaving)))return;
-    if(!!media.fullscreen!==!!s.fullscreen){if(help)closeHelp();toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
+    if(!!media.fullscreen!==!!s.fullscreen){toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
     const pausedNow=s.paused&&!media.paused;
     media=s;
-    if(direct&&s.playing&&s.currentTime>0)clearTimeout(startupTimer);
+    check.sample(s);
+    if(direct&&startup.sample(s))direct.progress=true;
     autoplay.media(s);
-    if(!remote&&watching&&services[which][1]!=='sports'&&Number.isFinite(s.currentTime)&&Number.isFinite(s.duration)&&s.duration>0&&
+    if(!remote&&watching&&(!direct||direct.progress)&&services[which][1]!=='sports'&&Number.isFinite(s.currentTime)&&Number.isFinite(s.duration)&&s.duration>0&&
         (s.ended||pausedNow||Date.now()-lastProgress>=4000)){
         lastProgress=Date.now();
         library.send({type:'progress',t:s.currentTime,d:s.duration,ended:!!s.ended,paused:!!s.paused});
@@ -335,12 +359,7 @@ mgu.run({async start(ctx){
  }
  function control(a,d){
     if(!gate.check().allowed||popup)return;
-    if(a==='press')autoplay.stop();
-    if(help){
-        if(a==='left')return closeHelp();
-        if(a==='press')return press();
-        return focus(a==='rotate'?d:a==='up'?-1:1)
-    }
+    if(a==='press'){autoplay.stop();if(direct&&!toolbar)respectPause()}
     if(cursor&&area&&frame&&!keyboard){
         if(a==='left'||a==='right'){cursor=null;return}
         if(a==='press'){
@@ -382,7 +401,7 @@ mgu.run({async start(ctx){
     if(failure){toolbarFocus('retry');return}
     if(a==='right'){
         if(!remote&&!direct&&!watching&&services[which][1]!=='sports'&&library.send('shortcut'))return;
-        return toolbarFocus(direct?'streams':remote?'pointer':'toggle')
+        return toolbarFocus(direct?'streams':isYouTube()?(videoId?'yt-play':'yt-search'):remote?'pointer':'toggle')
     }
     if(direct){
         if(direct.leaving||!direct.started)return;
@@ -400,8 +419,8 @@ mgu.run({async start(ctx){
  const oldTouch=display._touch.bind(display);
  display._touch=function(phase,x,y){
     if(!gate.check().allowed||popup)return;
-    if(phase===1){cursor=null;autoplay.stop()}
-    if(screen==='web'&&!help&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
+    if(phase===1){cursor=null;autoplay.stop();if(direct&&area&&y>=area.y)respectPause()}
+    if(screen==='web'&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
         const size=browser.viewport||frame,px=x*size.width/area.w,py=(y-area.y)*size.height/area.h;
         if(phase===1){scrollPoint={x:px,y:py,moved:false};toolbar=false}
         else if(phase===2&&scrollPoint){
@@ -427,7 +446,7 @@ mgu.run({async start(ctx){
     const ok=monitor.tick();
     const want=navigation.wantsDial(display,ok);
     if(want!==holding){holding=want;dial.reset();ctx.controller.grab(want)}
-    if(!ok&&overall){reset();draft='';net.list=[];ssid='';toast='';editing=false}
+    if(!ok&&overall){check.clear();reset();draft='';net.list=[];ssid='';toast='';editing=false}
     overall=ok;
     if(ok&&ready&&screen!=='web'&&!keyboard&&!dialog&&!net.busy&&Date.now()-lastRefresh>(net.pending?2500:screen==='wifi'?8000:25000)){
        lastRefresh=Date.now();safe(()=>net.refresh(false))
@@ -474,9 +493,23 @@ mgu.run({async start(ctx){
     button(428,246,344,72,'Reconnect saved',()=>net.run('reconnect'),'reconnect');
     button(796,246,344,72,'Enter network',()=>typeField('ssid',''),'ssid');
     button(1164,246,366,72,'Check internet',()=>net.refresh(true),'probe');
-    text('Choose a secured Wi-Fi network or enter its name manually.',62,389,22,'#acb1bb');
-    text('For open networks and saved passwords, use MGU Store > Settings > Wi-Fi.',62,426,21,'#acb1bb');
+    button(824,bottom-78,340,58,'Playback check',()=>mode('check'),'check');
+    text('For open networks and saved passwords, use MGU Store > Settings > Wi-Fi.',62,387,21,'#acb1bb');
     button(1190,bottom-78,340,58,'Library access',()=>showAccess(null),'access')
+ }
+ function playbackCheck(){
+    header('Playback check');
+    text('Last three attempts this session',60,133,25,'#bcc5cf');
+    if(!check.rows.length)text('Open a film, episode or YouTube video first.',60,225,28);
+    check.rows.forEach((r,i)=>{
+        const y=208+i*70;
+        text(r.name,60,y,27);
+        text(r.state,417,y,26,r.state==='Playback advanced'?'#93ebd4':'#f7cb90');
+        text(r.width?r.width+' px':'—',1035,y,25);
+        text(check.rate(r),1320,y,25)
+    });
+    text('Frame rate measures browser updates received during playback.',60,464,22,'#bcc5cf');
+    button(1240,416,288,60,'Clear',()=>check.clear(),'clear-check')
  }
  function scanList(){
     header('Choose Wi-Fi');
@@ -542,35 +575,18 @@ mgu.run({async start(ctx){
     actions.forEach(([label,run],i)=>button(left+i*size,y+h-88,size-gap,60,label,run,'action-'+i,i===actions.length-1?'#146654':'#252c38'))
  }
  function keys(){
-    const titles={web:'Enter text',password:'Wi-Fi password',ssid:'Network name'};
+    const titles={youtube:'Search YouTube',web:'Enter text',password:'Wi-Fi password',ssid:'Network name'};
     text(keyboard==='password'?'Join '+ssid.slice(0,21):titles[keyboard],60,55,27);
-    const secret=keyboard==='web'?masked:keyboard!=='ssid';
+    const secret=keyboard==='web'?masked:keyboard!=='ssid'&&keyboard!=='youtube';
     text(secret?'*'.repeat(Math.min(draft.length,34)):draft.slice(-32),515,55,25,'#96ebd2');
-    text('Tilt right for Done',1530,55,22,'#b2bdcc','right');
+    text(keyboard==='youtube'?'Tilt right for Search':'Tilt right for Done',1530,55,22,'#b2bdcc','right');
     const lines=symbols?['!@#$%^&*()','-_=+[]{}|~',':;/?<>.,\x27"', '\\`']:['1234567890','qwertyuiop','asdfghjkl','zxcvbnm.-_'];
     lines.forEach((line,r)=>line.split('').forEach((l,i)=>{
         const ch=caps?l.toUpperCase():l;
         button(64+i*148,86+r*78,135,64,ch,()=>{if(draft.length<160)draft+=ch},'k'+r+'-'+i)
     }));
-    const row=[['Cancel',back],[caps?'abc':'ABC',()=>{caps=!caps}], [symbols?'Letters':'#+=',()=>{symbols=!symbols;index=0}],['Space',()=>{if(draft.length<160)draft+=' '}],['Delete',()=>{draft=draft.slice(0,-1)}],['Done',submit]];
+    const row=[['Cancel',back],[caps?'abc':'ABC',()=>{caps=!caps}], [symbols?'Letters':'#+=',()=>{symbols=!symbols;index=0}],['Space',()=>{if(draft.length<160)draft+=' '}],['Delete',()=>{draft=draft.slice(0,-1)}],[keyboard==='youtube'?'Search':'Done',submit]];
     row.forEach((b,i)=>button(64+i*247,404,233,68,b[0],b[1],'fn'+i,i===5?'#175247':null))
- }
- function showHelp(){
-    text('Crunchyroll',64,75,40);
-    text('Website verification',64,152,29,'#93ebd4');
-    text('Wait for the check to finish. If a box appears, use Pointer to select it.',64,199,24);
-    text('If the check keeps repeating, reload once or try another Wi-Fi network.',64,239,24,'#bcc5cf');
-    text('Protected video',64,310,29,'#93ebd4');
-    text(crunchyroll.videoAdvice(playback),64,357,24);
-    c.image(810,1190,46,296,296);
-    text('Open on your phone',1338,384,26,null,'center');
-    text('crunchyroll.com',1338,418,21,'#bcc5cf','center');
-    button(64,418,206,66,'Back',closeHelp,'help-back');
-    button(288,418,206,66,'Pointer',()=>{closeHelp();startPointer()},'help-pointer');
-    button(512,418,206,66,'Reload',()=>{
-        closeHelp();verifying=false;return browser.reload()
-    },'help-reload');
-    button(736,418,260,66,'Check video',()=>{playback='';queueProbe(false,true)},'help-probe')
  }
  function player(){
     const full=media.fullscreen&&!failure,top=full||(!direct&&!remote&&!toolbar&&frame)?0:68;
@@ -585,18 +601,16 @@ mgu.run({async start(ctx){
        button(170,7,137,52,'Apps',home,'web-home');
        if(direct){
            button(330,7,237,52,'Stream '+direct.page.number+'  ·  Change',()=>leavePlayer('streams'),'streams','#174b45');
-           button(592,7,224,52,'Play / Pause',()=>browser.mediaAction('toggle'),'play-toggle');
+           button(592,7,224,52,'Play / Pause',()=>{respectPause();return browser.mediaAction('toggle')},'play-toggle');
            button(838,7,167,52,'Reload',()=>{if(direct&&direct.started&&!direct.leaving){startPlayer(direct);return browser.reload()}},'retry-player')
        }else if(needsDRM()){
            button(323,7,158,52,'Pointer',startPointer,'pointer');
-           if(animePage()){
-               button(499,7,125,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
-               const label=verifying?'Verification help':playbackStatus.label(playback)==='Widevine missing'?'Widevine missing · Help':'Video help';
-               button(638,7,373,52,label,openHelp,'video-help',verifying?'#175247':null)
-           }else button(509,7,502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
+           button(509,7,502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
        }else if(remote){
-           text(services[which][0],355,44,23);
-           button(759,7,240,52,'Pointer',startPointer,'pointer')
+           button(323,7,158,52,'Pointer',startPointer,'pointer');
+           button(496,7,157,52,'Search',()=>typeField('youtube'),'yt-search','#175247');
+           button(668,7,175,52,media.playing&&!media.paused?'Pause':'Play',()=>browser.mediaAction('toggle'),'yt-play');
+           button(858,7,153,52,'Reload',()=>browser.reload(),'yt-reload')
        }
        else button(390,7,260,52,'Return to page',()=>{toolbar=false;index=0},'return-page');
        button(1027,7,direct?345:153,52,media.muted?'Unmute':sound.reason?'Retry audio':'Audio',()=>media.muted?browser.mediaAction('unmute'):sound.retry(),'audio',sound.reason?'#175247':null);
@@ -635,10 +649,10 @@ mgu.run({async start(ctx){
         text('Entertainment',64,70,36);
         text('Available when parked',800,235,38,null,'center');
         text('Waiting for Park and zero speed',800,296,24,'#b3bac5','center')
-    }else if(help)showHelp();
-    else if(keyboard)keys();
+    }else if(keyboard)keys();
     else if(screen==='apps')launchpad();
     else if(screen==='wifi')wifi();
+    else if(screen==='check')playbackCheck();
     else if(screen==='scan')scanList();
     else if(screen==='access')access();
     else player();

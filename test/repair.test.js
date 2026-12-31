@@ -10,6 +10,7 @@ test('only the selected title and episode can become a direct player',()=>{
  const selection={kind:'tv',id:45,s:1,e:2,time:90};
  for(let feed=0;feed<9;feed++){
     const p=player({...selection,feed});
+    if(feed===3||feed===5){assert.equal(p,null);continue}
     assert.equal(p.number,feed+1);
     assert(p.matches(p.url));assert(!p.matches(p.url.replace('/45/1/2','/45/1/3')));
     assert(!p.matches(p.url.replace('https:','http:')));

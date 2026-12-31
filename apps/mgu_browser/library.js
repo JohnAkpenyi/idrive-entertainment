@@ -92,7 +92,7 @@ function build(dir,access,allowed,home,player,openPlayer){
     }
     function open(kind){
         close();const ticket=serial;
-        if(!['tv','movie','sports'].includes(kind))return Promise.reject(Error('Unknown app'));
+        if(!['tv','movie','sports','recent'].includes(kind))return Promise.reject(Error('Unknown app'));
         route='/'+crypto.randomBytes(24).toString('hex')+'/';
         return new Promise((resolve,reject)=>{
             server=http.createServer((req,res)=>{

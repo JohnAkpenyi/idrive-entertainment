@@ -1,6 +1,6 @@
 # Entertainment for iDrive 7
 
-An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, Sports and Crunchyroll. The second row opens YouTube, Netflix, Prime Video and Disney+. Tilt the dial up or down to move within a column. Tilt up from the first row to reach **Wi-Fi** in the header. Press to change networks or tilt down to return to the grid.
+An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, YouTube and Sports. The second opens History, Netflix, Prime Video and Disney+. History opens the shared movie and episode list with one-press resume for unfinished titles. Tilt the dial up or down to move within a column. Tilt up from the first row to reach **Wi-Fi** in the header. Press to change networks or tilt down to return to the grid.
 
 **One Browser slot.** The runtime expects the registered `mgu_browser` application. This edition uses that identity. Avoid installing a competing Browser source or replacing an existing Browser installation without first checking its data and version. The Store may show the same version as already installed.
 
@@ -15,23 +15,25 @@ An experimental, parked-only edition of [MGU Browser](https://github.com/pllanai
 
 Choose **Sports** for the Sports API key, or **Movies** or **TV Shows** for the shared 32-character TMDB v3 API key. Use the dial or touch to type into the masked field. Select **Save and open** to launch the chosen app. The pop-up checks the format. The service checks access when the app loads. **Cancel** discards the entry. To change a key later, open **Wi-Fi → Library access** and select the corresponding service.
 
+## Playback in 0.16.11
+
+YouTube opens at 800 pixels wide and can drop to 704 during sustained slow playback. The first-party toolbar includes Search, Play or Pause and Reload. Search opens the on-screen keyboard and submits directly to YouTube. Use **Wi-Fi → Playback check** after returning to Apps to review the last three direct player or YouTube attempts. The rate is browser screen updates per second during playback, not a decoder measurement. Only counters and source labels are held in memory. Clear them on that screen or leave the parked session.
+
+For movies and episodes the launcher prefers a saved source and can reuse a source with recorded progress for another title of the same type. Otherwise Stream 1 uses [the provider’s JW Player option](https://vidlink.pro/) first. With no advancing playback for 16 seconds at startup, it tries the standard player in the same tab. A second timeout returns to the picker. Other direct sources get one attempt. Choose **Change** at any time. A saved position is requested where supported.
+
+In a desktop Chrome test JW Player advanced through the test film. The desktop simulation of the BMW runtime stalled on the same title. No live movie or episode provider has been verified on a physical head unit. Performance and availability can vary with the connection, title and site.
+
 ## Streaming compatibility
 
-The iDrive browser checks protected video support when Crunchyroll, Netflix, Prime Video or Disney+ opens. For Crunchyroll, open **Help** next to **Sign in** for the result and **Check video**. On the other services, select the playback status to check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
+The iDrive browser checks protected video support when Netflix, Prime Video or Disney+ opens. The toolbar shows the result and lets you check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
 
-### Crunchyroll verification
-
-Wait for the website to finish checking the browser. If a checkbox appears, tilt right and press to use **Pointer**. To open **Help** from the page, tilt right, turn two clicks clockwise and press. The label changes to **Verification help** when the page title indicates a check. The website may use other titles.
-
-**Reload** refreshes the current tab once. **Check video** checks browser support independently. If verification keeps repeating, try another Wi-Fi connection. The QR code opens [Crunchyroll](https://www.crunchyroll.com/) on a phone. It contains only the public homepage address. Sign-in and playback stay on that device. See [Crunchyroll's supported browsers](https://help.crunchyroll.com/hc/en-us/articles/22728708616852-Getting-started-on-Crunchyroll-website) and [embedded browser limitations](https://developers.cloudflare.com/cloudflare-challenges/reference/supported-browsers/).
-
-For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Crunchyroll, Netflix, Prime Video and Disney+.
+For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Netflix, Prime Video and Disney+.
 
 ## Remembering sign-ins
 
 Before opening a streaming site the launcher checks the protected browser profile and enables session storage if it was off. The runtime saves site data on this head unit, including session cookies. It opens the selected service without requesting old tabs. This preference applies to the whole MGU Browser profile. The launcher leaves the cache preference alone and never requests saved passwords. A warning appears if session storage is unavailable.
 
-Sign in on the device once and choose **Stay signed in** when offered. For Crunchyroll, the toolbar includes a direct **Sign in** button. Verification prompts, account policy and expiry can require another login. Mac and car sign-ins are separate. Anyone who uses the same browser profile may have access to signed-in accounts. Sign out within each service before handing over the car.
+Sign in on the device once and choose **Stay signed in** when offered. Verification prompts, account policy and expiry can require another login. Mac and car sign-ins are separate. Anyone who uses the same browser profile may have access to signed-in accounts. Sign out within each service before handing over the car.
 
 ## Releases
 
@@ -55,7 +57,8 @@ Turn the controller to move the mint outline and press to choose. Tilt left to g
 | Direct player | Press for play or pause. Tilt up to change streams or down for full screen. Turn for the toolbar. |
 | Sports and embedded players | Turn to the stream selector and press. Tilt right for the toolbar. |
 | Full screen | Turn to choose an action. Tilt left or right to seek where supported. Tilt down to exit. |
-| Streaming sites | Turn to focus links. Tilt right and press to open Pointer. Turn to move across, tilt up or down, then press to click. Tilt left to cancel. |
+| YouTube | Tilt right then press to search. On a watch page this shortcut instead selects Play or Pause. Turn to choose Pointer, Reload or another toolbar button. |
+| Other streaming sites | Turn to focus links. Tilt right and press to open Pointer. Turn to move across, tilt up or down, then press to click. Tilt left to cancel. |
 | Toolbar | Turn and press to choose a control, including Keyboard. Tilt down to return to the page. |
 
 BMW manages Home, hardware Back, volume and steering-wheel controls. Touch remains available on supported displays.
@@ -66,7 +69,7 @@ Use only while parked. The launcher requires a visible, focused app, Park and th
 
 Runtime support depends on the head unit, codecs, DRM, service sign-in rules and provider availability. There is no bundled CDM. Website sessions use the Browser runtime's profile storage where supported. Sign out on shared vehicles. For silent video, select **Unmute** if shown. If another app is using the media route, pause it and select **Audio** to reconnect. The app retries brief audio interruptions and leaves existing connections in place.
 
-Movies and TV Shows open Streams 1–3 directly inside the BMW browser because some players refuse embedded frames. Select **Change** to switch streams. Streams 4–9 start in restricted frames. Choose **Open player** if the provider refuses to load. Sports keeps its restricted frame. Direct players use a separate internal tab, with the catalogue kept in the background. The launcher closes new pop-up tabs and checks the selected player address. It cannot remove all overlays inside a site.
+Movies and TV Shows open Streams 1–3 directly inside the BMW browser because some players refuse embedded frames. Select **Change** to switch streams. Streams 5, 7, 8 and 9 start in restricted frames. Slots 4 and 6 were retired. Saved numbers are unchanged. Choose **Open player** if the provider refuses to load. Sports keeps its restricted frame. Direct players use a separate internal tab, with the catalogue kept in the background. The launcher closes new pop-up tabs and checks the selected player address. It cannot remove all overlays inside a site.
 
 The app requests British English for the browser and catalogue. Account preferences and individual websites can override it. Select **Search** to use the on-screen keyboard and choose **Search** to see results. Players request autoplay. In-player advertising, manual play requirements and regional availability remain provider-controlled.
 
@@ -99,6 +102,6 @@ A smaller browser view can help an adaptive player choose a smaller version. It 
 
 ## Launcher artwork
 
-The eight launcher tiles use local artwork. Movies, TV Shows, Sports and the Wi-Fi shortcut have matching custom icons. The five branded tiles use the [Crunchyroll wordmark](https://www.crunchyroll.com/login), the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.
+The eight launcher tiles use local artwork. Movies, TV Shows, Sports, History and the Wi-Fi shortcut have matching custom icons. The four branded tiles use the [YouTube dark wordmark](https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo_dark.svg), the Netflix wordmark from the [Netflix homepage](https://www.netflix.com/gb/), the [Prime Video header wordmark](https://m.media-amazon.com/images/G/01/digital/video/web/logo-min-remaster.png) and the [Disney+ press artwork](https://press.disneyplus.com/about/disney-plus-logo-2024). Marks belong to their respective owners. No logo is downloaded when you open the app.
 
 The launcher includes pre-rendered tiles for the iDrive renderer. If you change Menu.html.txt, regenerate marks.js using `node tools/tiles.cjs` with the playwright-core package and Chrome available. This step is unnecessary for a standard build.

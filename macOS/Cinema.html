@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en-GB"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://image.tmdb.org data:; frame-src https://vidlink.pro https://vidsrc.sh https://vidsrc.me https://vidsrc.dev https://vidsrc.cc https://embed.su https://vidsrc.icu https://autoembed.cc https://vidsrc.to; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://image.tmdb.org data:; frame-src https://vidlink.pro https://vidsrc.sh https://vidsrc.me https://vidsrc.cc https://vidsrc.icu https://autoembed.cc https://vidsrc.to; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Watch</title>
 <style>
 *{box-sizing:border-box}
@@ -209,7 +209,7 @@ function tile(m,wide=false){
  art.onload=()=>art.classList.add('loaded');poster.append(el('span',m.title,'fallback'),art);
  if(wide&&m.duration){const prog=el('div',null,'percent'),fill=el('i');fill.style.width=Math.min(100,100*m.time/m.duration)+'%';prog.append(fill);poster.append(prog)}
  b.append(poster);
- if(wide){b.append(el('strong',m.title),el('small',[(m.type==='tv'?'S'+m.s+' · E'+m.e:''),m.done?'Watched':m.time?fmt(m.time):''].filter(Boolean).join('   ')));b.onclick=()=>watch(m,m.s,m.e,m.feed||0)}
+ if(wide){b.append(el('strong',m.title),el('small',[(m.type==='tv'?'S'+m.s+' · E'+m.e:''),m.done?'Watched':m.time?fmt(m.time):''].filter(Boolean).join('   ')));b.onclick=()=>watch(m,m.s,m.e,preferredFeed(m))}
  return b
 }
 function rail(title,arr,wide=false,canGrow=false){
@@ -310,7 +310,7 @@ function hero(m,details){
  if(+m.score>0)meta.append(el('span','★ '+m.score,'star'));
  const actions=el('div',null,'actions'),r=record(m),resume=r?.seen&&!r.done;
  const show=m.type==='tv',sn=r?.s??r?.lastS??details?.seasons?.find(s=>s.season_number>0)?.season_number??1,ep=r?.e??r?.lastE??1;
- const play=btn((resume?'Resume':'Play')+(show?' S'+sn+' E'+ep:''),()=>watch(m,sn,ep,r?.feed||0),'white','play');
+ const play=btn((resume?'Resume':'Play')+(show?' S'+sn+' E'+ep:''),()=>watch(m,sn,ep,preferredFeed(m)),'white','play');
  actions.append(play);
  if(!details)actions.append(btn('Details',()=>openItem(m),'soft','more'));
  if(details&&m.type==='movie')h.classList.add('film');
@@ -322,7 +322,10 @@ async function render(y=0){
  if(page==='search'){await search(query);if(!current)window.scrollTo(0,y);return}
  if(page==='recent'){
  const arr=recent();
- main.replaceChildren(el('h2','Watch history','pageTitle'),arr.length?grid(arr):empty('Your viewing history will appear here.'));
+ const unfinished=arr.filter(m=>!m.done);
+ main.replaceChildren();
+ if(unfinished.length)main.append(rail('Continue Watching',unfinished,true));
+ main.append(el('h2','Watch history','pageTitle'),arr.length?grid(arr):empty('Your viewing history will appear here.',null));
  window.scrollTo(0,y);return
  }
  main.replaceChildren(el('div',null,'loadingArt'),placeholder('Trending now'));
@@ -332,7 +335,7 @@ async function render(y=0){
  const first=await api(rows[0][1]),trending=list(first,kind);if(revision!==rev)return;
  const top=trending.find(m=>m.art&&m.title.length<42&&m.summary)||trending[0];if(!top)throw Error('No titles found.');
  main.replaceChildren(hero(top));
- const more=recent().filter(m=>!m.done);if(more.length)main.append(rail('Continue Watching',more,true));
+ const more=recent().filter(m=>!m.done&&m.type===kind);if(more.length)main.append(rail('Continue Watching',more,true));
  const slot=el('div');main.append(slot);
  mountRow(slot,rows[0][0],rows[0][1],{},kind,first,top);
  for(const [title,path,genre] of rows.slice(1))addRow(title,path,genre?{genre}:{},kind,rev);
@@ -370,7 +373,7 @@ async function detail(m){
  const load=async()=>{const s=+select.value;forgetImages(episodes);episodes.replaceChildren(empty('Loading…'));try{const details=await api('tv/'+m.id+'/season/'+s);if(s!==+select.value||rev!==revision)return;episodes.replaceChildren();
   for(const ep of details.episodes||[]){
    const e=ep.episode_number,old=record(m)?.episodes?.[s+'-'+e];
-   const button=btn('',()=>watch(m,s,e,record(m)?.feed||0),'ep'),copy=el('div');
+   const button=btn('',()=>watch(m,s,e,preferredFeed(m)),'ep'),copy=el('div');
    copy.append(el('b',e+'. '+ep.name),el('span',ep.overview||ep.air_date||'','summary'));
    if(old?.done||old?.time)copy.append(el('small',old.done?'Watched':'Resume at '+fmt(old.time)));
    button.append(pic(ep.still_path||m.art,ep.still_path?'w185':'w300'),copy,icon('play'));episodes.append(button)
@@ -391,22 +394,29 @@ const feeds=Object.freeze([
  'https://vidlink.pro/',
  'https://vidsrc.sh/embed/',
  'https://vidsrc.me/embed/',
- 'https://vidsrc.dev/embed/',
+ null,
  'https://vidsrc.cc/v2/embed/',
- 'https://embed.su/embed/',
+ null,
  'https://vidsrc.icu/embed/',
  'https://autoembed.cc/embed/',
  'https://vidsrc.to/embed/'
 ]);
+// Use a source that has actually played for this title or type on this device.
+function preferredFeed(m){
+ const saved=record(m);
+ if(saved?.seen&&Number.isInteger(saved.feed)&&feeds[saved.feed])return saved.feed;
+ const success=recent().find(r=>r.type===m.type&&r.time>=30&&r.duration>60&&Number.isInteger(r.feed)&&feeds[r.feed]);
+ return success?.feed??0
+}
 function playerURL(m,s,e,feed,t){
  const url=new URL(feeds[feed]+m.type+'/'+m.id+(m.type==='tv'?'/'+s+'/'+e:''));
- if(feed===0)url.search=new URLSearchParams({autoplay:'true',startAt:String(t),primaryColor:'93ebd4',title:'false',autonext:'0',nextbutton:'false'});
+ if(feed===0)url.search=new URLSearchParams({player:'jw',autoplay:'true',startAt:String(t),primaryColor:'93ebd4',title:'false',autonext:'0',nextbutton:'false'});
  else if(feed===1||feed===2)url.search=new URLSearchParams({autoplay:'1',autonext:'0'});
  else if(feed===4)url.searchParams.set('autoPlay','true');
  return url
 }
 function watch(m,s=1,e=1,feed=0){
- if(!Number.isInteger(feed)||!feeds[feed])feed=0;
+ if(!Number.isInteger(feed)||!feeds[feed]){feed=0;}
  if(active)stopPlayer(false);
  cancelDeferred();
  // Release unfinished browsing work before the selected player starts.
@@ -422,17 +432,17 @@ function watch(m,s=1,e=1,feed=0){
  const frame=el('iframe');frame.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;frame.title=m.title;frame.src=url.href;box.append(frame);
  const zone=el('div');zone.id='reveal';zone.onmouseenter=reveal;zone.onclick=reveal;
  const bar=el('div',null,'topline');bar.id='tools';bar.onmouseleave=reveal;
- const select=el('select');feeds.forEach((_,i)=>select.add(new Option('Stream '+(i+1),String(i))));select.value=String(feed);select.setAttribute('aria-label','Stream');select.onchange=()=>watch(m,active.s,active.e,+select.value);select.onblur=reveal;
+ const select=el('select');feeds.forEach((url,i)=>url&&select.add(new Option('Stream '+(i+1),String(i))));select.value=String(feed);select.setAttribute('aria-label','Stream');select.onchange=()=>watch(m,active.s,active.e,+select.value);select.onblur=reveal;
  bar.append(btn('Back',back,'','back'),el('b',m.title+(m.type==='tv'?'  ·  S'+s+' E'+e:'')),el('div',null,'spring'),select);
  box.append(zone,bar);active={m,s,e,frame,origin:url.origin,feed,last:0,resumeAt:t,resumeLength:old?.duration||0,time:t,duration:old?.duration||0};source=feed;
  reveal();
- const ticket=active,nextFeed=(feed+1)%feeds.length;
+ const ticket=active,alternative=feed===0?1:0;
  setTimeout(()=>{
    if(active!==ticket||ticket.last||document.getElementById('alternative'))return;
    const tip=el('div',null,'switch');tip.id='alternative';
-   tip.append(btn('Try stream '+(nextFeed+1),()=>watch(m,s,e,nextFeed),'white'),btn('',()=>tip.remove(),'','close','Dismiss'));box.append(tip);
-   setTimeout(()=>tip.remove(),8500)
- },30000)
+   tip.append(btn('Try stream '+(alternative+1),()=>watch(m,s,e,alternative),'white'),btn('',()=>tip.remove(),'','close','Dismiss'));box.append(tip);
+   setTimeout(()=>tip.remove(),12500)
+ },16000)
 }
 function videoTick(t,d,ended,paused=false){
  if(active&&!active.advanced)progress(active,t,d,ended,paused)
@@ -442,10 +452,12 @@ function progress(a,time,duration,ended,flush=false){
  $('alternative')?.remove();
  const now=Date.now();a.time=time;a.duration=duration||a.duration;
  if(time<.5&&!ended)return;
+ // Do not replace a saved position with the first seconds of a reconnect.
+ if(!ended&&a.resumeAt>20&&!a.last&&time<8)return;
  const done=ended||(a.duration>30&&time>=a.duration-12);
  const prev=record(a.m),eps={...(prev?.episodes||{})},id=a.s+'-'+a.e;
  const old=eps[id];
- if(old&&old.done===done&&Math.abs(old.time-time)<.25)return;
+ if(old&&old.done===done&&Math.abs(old.time-time)<.25&&prev.s===a.s&&prev.e===a.e&&prev.feed===a.feed)return;
  if(!flush&&!done&&a.last&&old&&now-a.last<12000&&Math.abs(time-old.time)<15)return;
  eps[id]={time,duration:a.duration,done};if(Object.keys(eps).length>150)delete eps[Object.keys(eps)[0]];
  put(a.m,{seen:now,lastS:a.s,lastE:a.e,feed:a.feed,time,duration:a.duration,done,s:a.s,e:a.e,episodes:eps});a.last=now;
