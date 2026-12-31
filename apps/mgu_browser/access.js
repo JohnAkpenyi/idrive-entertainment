@@ -8,6 +8,12 @@ function save(file,value){
 function access(dir){
     const local=path.join(dir,'library-settings.json'), saved=read(local,{});
     const sealed=require('./personal');
+    function commit(values){
+        const next=Object.assign({},saved,values);
+        save(local,next);
+        Object.assign(saved,next);
+        return true;
+    }
     function unlock(code){
         if(!sealed)return false;
         try{
@@ -15,10 +21,15 @@ function access(dir){
             const d=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(sealed.iv,'hex'));
             d.setAuthTag(Buffer.from(sealed.tag,'hex'));
             const pair=JSON.parse(Buffer.concat([d.update(Buffer.from(sealed.box,'hex')),d.final()]).toString());
-            saved.cinema=pair.cinema;saved.sports=pair.sports;save(local,saved);return true;
+            return commit({cinema:pair.cinema,sports:pair.sports});
         }catch(e){return false}
     }
     return {read,save,unlock,personal:!!sealed,configured:k=>!!saved[k],get:k=>saved[k],
-        set:(k,v)=>{if(!['cinema','sports'].includes(k)||!/^[a-zA-Z0-9_-]{16,160}$/.test(v))return false;saved[k]=v;save(local,saved);return true}};
+        set:(k,v)=>{
+            if(typeof v!=='string')return false;
+            if(k==='cinema'&&/^[a-f0-9]{32}$/i.test(v))return commit({cinema:v.toLowerCase()});
+            if(k==='sports'&&/^[a-zA-Z0-9_-]{16,160}$/.test(v))return commit({sports:v});
+            return false;
+        }};
 }
 module.exports=access;

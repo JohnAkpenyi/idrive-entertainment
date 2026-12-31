@@ -9,7 +9,11 @@ An experimental, parked-only edition of [MGU Browser](https://github.com/pllanai
 1. In MGU Store, open **Sources → Add source**. Enter `JohnAkpenyi/idrive-entertainment`. For this private source, first grant MGU Store read access under **Settings → Accounts**.
 2. Choose **Releases** and check for updates. Keep the official Store source enabled for shared tools.
 3. Open **Store → Entertainment** and review the dependencies. Install only on a compatible ID7 unit with a supported local SDK donor. Follow any **Restart pending** prompt while parked.
-4. In Park at zero speed, wait for the launcher. Open **Wi-Fi → Library access** to enter your own keys. This source contains no credentials. Use only services you are entitled to access.
+4. In Park at zero speed, wait for the launcher. Select **Sports**, **Movies** or **TV Shows** for the first-use pop-up. This source contains no credentials. Use only services you are entitled to access.
+
+## First-use pop-up
+
+Choose **Sports** for the Sports API key, or **Movies** or **TV Shows** for the shared 32-character TMDB v3 API key. Use the dial or touch to type into the masked field. Select **Save and open** to launch the chosen app. The pop-up checks the format. The service checks access when the app loads. **Cancel** discards the entry. To change a key later, open **Wi-Fi → Library access** and select the corresponding service.
 
 ## Streaming compatibility
 

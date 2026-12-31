@@ -45,6 +45,7 @@ final class Cinema {
         session=URLSession(configuration:config,delegate:NoRedirects(),delegateQueue:.main)
     }
     func stop(){cancelDownloads();key=""}
+    func forgetAccess(){stop();cache.reset()}
     func clear(){cache.reset();UserDefaults.standard.removeObject(forKey:historyKey)}
     func open(_ web:WKWebView){
         guard let file=Bundle.main.url(forResource:"Cinema",withExtension:"html"),

@@ -34,7 +34,29 @@ enum EmbeddedAccess {
         if result != errSecSuccess {fputs("Keychain setup failed (\(result)).\n",stderr);return false}
         return value(name) != nil
     }
+    private static func userItem(_ name:String) -> [String:Any] {
+        [kSecClass as String:kSecClassGenericPassword,
+         kSecAttrService as String:"local.preview.entertainment.user-access",
+         kSecAttrAccount as String:name]
+    }
+    static func store(_ name:String,_ key:String) -> Bool {
+        let query=userItem(name)
+        let attrs=[kSecValueData as String:Data(key.utf8) as Any,
+                   kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly as Any]
+        let status=SecItemAdd(query.merging(attrs){_,v in v} as CFDictionary,nil)
+        if status==errSecDuplicateItem {
+            return SecItemUpdate(query as CFDictionary,attrs as CFDictionary)==errSecSuccess
+        }
+        return status==errSecSuccess
+    }
     static func value(_ name:String="SportsAccess") -> String? {
+        var user=userItem(name)
+        user[kSecReturnData as String]=true
+        user[kSecMatchLimit as String]=kSecMatchLimitOne
+        var record:CFTypeRef?
+        if SecItemCopyMatching(user as CFDictionary,&record)==errSecSuccess,let data=record as? Data {
+            return String(data:data,encoding:.utf8)
+        }
         guard let data=payload(name) else{return nil}
         var q=item(data)
         q[kSecReturnData as String]=true

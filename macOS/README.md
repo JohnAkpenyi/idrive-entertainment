@@ -52,7 +52,7 @@ If Google declines the embedded sign-in, open YouTube and choose **Entertainment
 
 ## Build and checks
 
-This source contains no keys. A locally provisioned build uses the Mac Keychain for the wrapping keys. The app unlocks them automatically. A different Mac or re-signed build may need new provisioning. Never put credentials in source code or command-line arguments.
+This source contains no keys. The first time you open an unconfigured app, a secure pop-up asks for the Sports API key or the shared 32-character TMDB v3 API key for Movies and TV Shows. Choose **Save and open** to store it in Keychain and continue. To change a key, select **Entertainment → Sports key…** or **Entertainment → Movies and TV Shows key…**. A manually saved key takes precedence over the bundled one. A locally provisioned build uses the Mac Keychain for the wrapping keys. The app unlocks them automatically. A different Mac or re-signed build may need new provisioning. Never put credentials in source code or command-line arguments.
 
 With the Apple developer tools installed, run these commands from this directory.
 

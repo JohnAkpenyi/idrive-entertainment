@@ -27,7 +27,7 @@ mgu.run({async start(ctx){
     watching=active;lastProgress=0;playBefore=active?Date.now()+15000:0;
  });
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
- let wifiReturn=3;
+ let wifiReturn=3,dialog=null,backdrop=false;
  let playback='',probeTimer=null,probeId=0;
  let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
  let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
@@ -38,7 +38,7 @@ mgu.run({async start(ctx){
     stop:()=>browser.child&&gate.check().allowed?browser.request('audioRoute',{enabled:false}):Promise.resolve()});
  function note(s){toast=s;until=Date.now()+3700}
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
- function mode(name,i){screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
+ function mode(name,i){dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
  function release(){audible=false;return audio.release().catch(()=>{})}
  function reset(){
     clearTimeout(probeTimer);probeId++;playback='';
@@ -49,7 +49,31 @@ mgu.run({async start(ctx){
     const running=screen==='web'||browser.child;
     reset();if(running)safe(()=>browser.stop('Closed'))
  }
+ function showAccess(kind){
+    const from=screen,focus=index;
+    mode('access');toast='';
+    dialog={from,focus,kind:vault.personal?'code':kind,error:'',caps:false}
+ }
+ function closeAccess(){
+    const {from,focus}=dialog;
+    mode(from,focus)
+ }
+ function saveAccess(){
+    if(!dialog||!gate.check().allowed)return;
+    const {kind,from}=dialog;
+    try{
+        const saved=kind==='code'?vault.unlock(draft):vault.set(kind,draft);
+        if(!saved){
+            dialog.error=kind==='code'?'Check your setup code.':kind==='cinema'?'Enter all 32 characters.':'Enter 16 to 160 characters.';
+            return
+        }
+    }catch(e){dialog.error='Could not save. Try again.';return}
+    library.clear();closeAccess();
+    if(from==='apps')return launch(which);
+    note('Saved on this head unit')
+ }
  function back(){
+    if(dialog){closeAccess();return}
     if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
     if(screen==='web'){
         if(media.fullscreen)return safe(()=>browser.mediaAction('exit'));
@@ -61,7 +85,7 @@ mgu.run({async start(ctx){
     else mode('apps',which)
  }
  function typeField(kind,value){
-    keyboard=kind;caps=kind==='code';symbols=false;index=0;targets=[];draft=value||''
+    keyboard=kind;caps=false;symbols=false;index=0;targets=[];draft=value||''
  }
  async function submit(){
     const purpose=keyboard,str=draft;draft='';keyboard=null;index=0;targets=[];
@@ -74,8 +98,6 @@ mgu.run({async start(ctx){
         if(!/^[ -~]{8,63}$/.test(str)){typeField('password');note('Use 8–63 printable characters');return}
         mode('wifi',1);await net.run('connect',ssid,str);lastRefresh=Date.now();return
     }
-    if(purpose==='code'?!vault.unlock(str):!vault.set(purpose,str)){note('Check the code and try again');return}
-    library.clear();note('Saved on this head unit');mode('apps',which)
  }
  function openNetwork(){
     mode('wifi',1);if(ready&&!net.busy)safe(()=>net.refresh(false))
@@ -88,7 +110,7 @@ mgu.run({async start(ctx){
     which=i;
     if(!gate.check().allowed)return;
     const item=services[i],key=item[1]==='sports'?'sports':'cinema';
-    if(!item[3]&&!vault.configured(key)){mode('access');return}
+    if(!item[3]&&!vault.configured(key)){showAccess(key);return}
     if(!ready){note('Check the Browser runtime in the Store');return}
     if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
     const seq=++session;
@@ -230,7 +252,7 @@ mgu.run({async start(ctx){
     const ok=monitor.tick();
     if(!ok&&overall){reset();draft='';net.list=[];ssid='';toast='';editing=false}
     overall=ok;
-    if(ok&&ready&&screen!=='web'&&!keyboard&&!net.busy&&Date.now()-lastRefresh>(net.pending?2500:screen==='wifi'?8000:25000)){
+    if(ok&&ready&&screen!=='web'&&!keyboard&&!dialog&&!net.busy&&Date.now()-lastRefresh>(net.pending?2500:screen==='wifi'?8000:25000)){
        lastRefresh=Date.now();safe(()=>net.refresh(false))
     }
  }
@@ -242,8 +264,9 @@ mgu.run({async start(ctx){
  function button(x,y,w,h,label,run,key,colour){
     c.roundRect(x,y,w,h,13,colour||'#20242c');
     if(label)text(label,x+w/2,y+h/2+8,22,'#f6f7fa','center');
-    const at=targets.length;
-    const activate=()=>{if(!gate.check().allowed)return;index=at;return run()};
+    if(backdrop)return;
+    const currentDialog=dialog,at=targets.length;
+    const activate=()=>{if(currentDialog!==dialog||!gate.check().allowed)return;index=at;return run()};
     targets.push({x,y,w,h,key,run:activate});
     c.target(x,y,w,h,()=>safe(activate),key)
  }
@@ -275,7 +298,7 @@ mgu.run({async start(ctx){
     button(1164,246,366,72,'Check internet',()=>net.refresh(true),'probe');
     text('Choose a secured Wi-Fi network or enter its name manually.',62,389,22,'#acb1bb');
     text('For open networks and saved passwords, use MGU Store > Settings > Wi-Fi.',62,426,21,'#acb1bb');
-    button(1190,bottom-78,340,58,'Library access',()=>mode('access'),'access')
+    button(1190,bottom-78,340,58,'Library access',()=>showAccess(null),'access')
  }
  function scanList(){
     header('Choose Wi-Fi');
@@ -298,18 +321,50 @@ mgu.run({async start(ctx){
     if(offset+4<net.list.length)button(1280,431,245,56,'More',()=>{offset+=4;index=0},'next')
  }
  function access(){
-    header('Library access');
-    if(vault.personal){
-        text('Enter your personal setup code once for Movies, TV Shows and Sports.',65,190,27);
-        button(64,255,424,73,'Enter code',()=>typeField('code'),'code','#175247')
-    }else{
-        text('Enter your own access keys. They stay on this head unit.',64,190,27);
-        button(64,250,422,72,'Movies and TV Shows',()=>typeField('cinema'),'cinema');
-        button(510,250,422,72,'Sports',()=>typeField('sports'),'sports')
+    // Keep the underlying screen visible, without registering its touch targets.
+    backdrop=true;
+    try{if(dialog.from==='apps')launchpad();else wifi()}finally{backdrop=false}
+    c.fillRect(0,0,1600,bottom,'#02040bba');
+    const kind=dialog.kind;
+    if(!kind){
+        const y=(bottom-238)/2;
+        c.roundRect(330,y,940,238,25,'#171b24');
+        text('Library access',373,y+62,32);
+        text('Select a key to add or replace.',373,y+103,23,'#b2bdcc');
+        const choose=key=>{dialog=Object.assign({},dialog,{kind:key});index=0;targets=[]};
+        button(373,y+135,358,68,'Movies and TV Shows',()=>choose('cinema'),'chooseMovies','#175247');
+        button(749,y+135,248,68,'Sports',()=>choose('sports'),'chooseSports','#175247');
+        button(1015,y+135,210,68,'Cancel',back,'dismiss');
+        return
     }
+    const code=kind==='code',cinema=kind==='cinema';
+    const rows=code?['ABCDEFGH','JKLMNPQR','STUVWXYZ','23456789']:cinema?['01234567','89abcdef']:['1234567890','qwertyuiop','asdfghjkl_','zxcvbnm-'];
+    const max=code?18:cinema?32:160;
+    const h=cinema?376:478,y=(bottom-h)/2,x=cinema?302:202,w=1600-2*x;
+    c.roundRect(x,y,w,h,25,'#171b24');
+    c.strokeRoundRect(x,y,w,h,25,1.5,'#333c4b');
+    const left=x+32,inner=w-64,right=left+inner;
+    text(code?'Personal setup':cinema?'Movies and TV Shows':'Sports',left,y+48,32);
+    const hint=code?'Enter your setup code to unlock all three apps.':cinema?'Enter your TMDB v3 API key.':'Enter your Sports API key.';
+    text(dialog.error||hint,left,y+86,22,dialog.error?'#ffb499':'#b8c4d4');
+    const field=cinema?400:505;
+    c.roundRect(right-field,y+24,field,65,13,'#0b0e15');
+    text(draft?'*'.repeat(Math.min(draft.length,32)):code?'Setup code':cinema?'TMDB API key':'Sports API key',right-field+18,y+65,22,draft?'#e7eef9':'#8997ab');
+    text(String(draft.length)+(code||cinema?' / '+max:''),right-16,y+65,20,'#9bd2ff','right');
+    const gap=10,step=(inner+gap)/rows[0].length;
+    rows.forEach((line,r)=>line.split('').forEach((l,i)=>{
+        const ch=dialog.caps?l.toUpperCase():l;
+        const input=()=>{if(draft.length<max){draft+=ch;dialog.error=''}};
+        button(left+i*step,y+112+r*(cinema?86:66),step-gap,cinema?72:56,ch,input,'access-'+r+'-'+i,'#292f3b')
+    }));
+    const actions=[['Cancel',back],['Delete',()=>{draft=draft.slice(0,-1);dialog.error=''}]];
+    if(!cinema&&!code)actions.splice(1,0,[dialog.caps?'abc':'ABC',()=>{dialog.caps=!dialog.caps}]);
+    actions.push([dialog.from==='apps'?'Save and open':'Save',saveAccess]);
+    const size=(inner+gap)/actions.length;
+    actions.forEach(([label,run],i)=>button(left+i*size,y+h-88,size-gap,60,label,run,'action-'+i,i===actions.length-1?'#146654':'#252c38'))
  }
  function keys(){
-    const titles={web:'Enter text',password:'Wi-Fi password',ssid:'Network name',code:'Setup code',sports:'Sports key',cinema:'Library key'};
+    const titles={web:'Enter text',password:'Wi-Fi password',ssid:'Network name'};
     text(keyboard==='password'?'Join '+ssid.slice(0,21):titles[keyboard],60,55,27);
     const secret=keyboard==='web'?masked:keyboard!=='ssid';
     text(secret?'*'.repeat(Math.min(draft.length,55)):draft.slice(-64),530,55,25,'#96ebd2');

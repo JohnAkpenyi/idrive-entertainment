@@ -141,6 +141,8 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         options.addItem(withTitle:"Apps",action:#selector(home),keyEquivalent:"h").keyEquivalentModifierMask=[.command,.shift]
         options.addItem(withTitle:"Reload",action:#selector(reloadService),keyEquivalent:"r")
         options.addItem(withTitle:"Clear current app data…",action:#selector(clearCurrent),keyEquivalent:"")
+        options.addItem(withTitle:"Movies and TV Shows key…",action:#selector(editCinemaKey),keyEquivalent:"")
+        options.addItem(withTitle:"Sports key…",action:#selector(editSportsKey),keyEquivalent:"")
         options.addItem(youtubeChrome)
         options.addItem(withTitle:"Open YouTube inside Entertainment",action:#selector(internalYouTube),keyEquivalent:"")
         options.addItem(.separator())
@@ -189,6 +191,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         bar.isHidden=true
         youtubeChrome.isHidden=true
         NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] e in
+            if self?.window.attachedSheet != nil {return e}
             if e.keyCode == 53 || (e.keyCode == 33 && e.modifierFlags.contains(.command)) {
                 self?.backOrDismiss{[weak self] in
                     if self?.inLocal==true{self?.backPage()}else{self?.home()}
@@ -257,6 +260,49 @@ final class Launcher: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         }
         guard message.webView === menu, message.frameInfo.isMainFrame, current == nil,
               let id = message.body as? String, let service = catalog.first(where: { $0.id == id }) else { return }
+        guard window.attachedSheet == nil else{return}
+        if !checking,["movie","tv","sports"].contains(id) {
+            let name=id=="sports" ? "SportsAccess" : "CinemaAccess"
+            if EmbeddedAccess.value(name)==nil {requestKey(name,then:service);return}
+        }
+        launch(service)
+    }
+    @objc func editCinemaKey(){ requestKey("CinemaAccess") }
+    @objc func editSportsKey(){ requestKey("SportsAccess") }
+    func requestKey(_ name:String,then service:Service?=nil,error:String?=nil){
+        guard window.attachedSheet==nil else{return}
+        let isSports=name=="SportsAccess"
+        let alert=NSAlert()
+        alert.messageText=isSports ? "Sports" : "Movies and TV Shows"
+        alert.informativeText=error ?? (isSports ? "Enter your Sports API key. This Mac will remember it in Keychain." : "Enter your 32-character TMDB v3 API key. Movies and TV Shows share this key in Keychain.")
+        let input=NSSecureTextField(frame:NSRect(x:0,y:0,width:320,height:30))
+        input.placeholderString=isSports ? "Sports API key" : "TMDB v3 API key"
+        input.setAccessibilityLabel(input.placeholderString)
+        alert.accessoryView=input
+        alert.addButton(withTitle:service==nil ? "Save" : "Save and open")
+        alert.addButton(withTitle:"Cancel").keyEquivalent="\u{1b}"
+        alert.window.initialFirstResponder=input
+        alert.beginSheetModal(for:window){ [weak self] result in
+            let key=input.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+            input.stringValue=""
+            guard let self,result == .alertFirstButtonReturn else{return}
+            let rule=isSports ? "^[A-Za-z0-9_-]{16,160}$" : "^[A-Fa-f0-9]{32}$"
+            let problem:String?
+            if key.range(of:rule,options:.regularExpression)==nil {
+                problem=isSports ? "Use 16 to 160 letters, numbers, hyphens or underscores." : "Enter the 32-character TMDB v3 API key."
+            }else if !EmbeddedAccess.store(name,isSports ? key : key.lowercased()){
+                problem="Could not save to Keychain. Check access and try again."
+            }else{problem=nil}
+            DispatchQueue.main.async{
+                if let problem { self.requestKey(name,then:service,error:problem);return }
+                self.home()
+                if isSports {self.sports.forget()}else{self.cinema.forgetAccess()}
+                if let service {self.launch(service)}
+            }
+        }
+        alert.window.makeFirstResponder(input)
+    }
+    func launch(_ service:Service) {
         // Only explicit launcher actions can open a system application. Never
         // accept a URL from a page, embedded frame or redirect for this handoff.
         if service.id=="wifi" {
