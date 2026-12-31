@@ -75,7 +75,7 @@ class VehicleAudio {
     }
     async sourceConnections(){
         const all=await this.connections(),routes=all.filter(c=>c&&c.sourceID===SOURCE);
-        if(all.some(c=>c&&c.sinkID===SINK&&c.sourceID!==SOURCE))throw new Error('audio-source-busy');
+        // The speaker sink is shared. AudioManager arbitrates other sources.
         for(const route of routes)if(!id(route.mainConnectionID)||!id(route.sinkID)||all.filter(c=>c&&c.mainConnectionID===route.mainConnectionID).length!==1)throw new Error('audio-invalid-reply');
         return routes.map(route=>({mainConnectionID:route.mainConnectionID,sourceID:SOURCE,sinkID:route.sinkID}));
     }

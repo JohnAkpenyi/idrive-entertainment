@@ -21,13 +21,13 @@ class ParkGate {
     unavailable() { this.speed=null;this.gear=null;this.since=null;return this.check(); }
     reason() {
         const now=this.clock();
-        if (!this.visible) return 'Browser nicht im Vordergrund';
-        if (this.speed === null || this.gear === null) return 'Stillstand und P noch nicht bestätigt';
+        if (!this.visible) return 'Browser is in the background';
+        if (this.speed === null || this.gear === null) return 'Waiting for Park and zero speed';
         // Speed has a getter and is refreshed. This firmware's gear field is
         // notify-only; its last event remains current while the provider is
         // available. The caller invalidates BOTH fields on provider loss.
-        if (now-this.speedAt < 0 || now-this.speedAt > this.maxAge) return 'Fahrzeugsignale nicht aktuell';
-        if (this.speed !== 0 || this.gear !== 'P') return 'Nur im Stand und in P';
+        if (now-this.speedAt < 0 || now-this.speedAt > this.maxAge) return 'Vehicle signal expired';
+        if (this.speed !== 0 || this.gear !== 'P') return 'Available only when parked';
         return null;
     }
     check() {
@@ -36,8 +36,8 @@ class ParkGate {
         else if (this.since === null) this.since=now;
         const allowed=!why && now-this.since >= this.settle;
         const block=this.wasAllowed&&!allowed;this.wasAllowed=allowed;
-        if (block && this.onBlock) this.onBlock(why || 'Stand wird bestätigt');
-        return {allowed,reason:why || (allowed ? null : 'Stand wird bestätigt')};
+        if (block && this.onBlock) this.onBlock(why || 'Confirming Park');
+        return {allowed,reason:why || (allowed ? null : 'Confirming Park')};
     }
 }
 module.exports=ParkGate;

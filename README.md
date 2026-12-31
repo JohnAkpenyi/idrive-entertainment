@@ -1,6 +1,6 @@
 # Entertainment for iDrive 7
 
-An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, Sports and Crunchyroll. The second row opens YouTube, Crunchyroll, Netflix, Prime Video and Disney+. Tilt the dial up or down to move within a column. Tilt up from the first row to reach **Wi-Fi** in the header. Press to change networks or tilt down to return to the grid.
+An experimental, parked-only edition of [MGU Browser](https://github.com/pllanaio/mgu-browser) for ID7 with [MGU Store](https://github.com/robertnisipeanu/mgu-store). The first row opens Movies, TV Shows, Sports and Crunchyroll. The second row opens YouTube, Netflix, Prime Video and Disney+. Tilt the dial up or down to move within a column. Tilt up from the first row to reach **Wi-Fi** in the header. Press to change networks or tilt down to return to the grid.
 
 **One Browser slot.** The runtime expects the registered `mgu_browser` application. This edition uses that identity. Avoid installing a competing Browser source or replacing an existing Browser installation without first checking its data and version. The Store may show the same version as already installed.
 
@@ -44,7 +44,11 @@ The workflow builds a credential-free Store package from main and updates the ca
 
 Use only while parked. The launcher requires a visible, focused app, Park and three seconds of zero speed. Missing or conflicting gear information, lost signal providers, a stale speed reading, movement or loss of focus lock the app. If the Park screen stays up, close the app and check vehicle signal compatibility.
 
-Runtime support depends on the head unit, codecs, DRM, service sign-in rules and provider availability. There is no bundled CDM. Website sessions use the Browser runtime's profile storage where supported. Sign out on shared vehicles. The app preserves existing audio connections, so playback can be silent. Embedded players request autoplay and run without popup or top navigation permissions. In-player advertising, manual play requirements and regional availability remain provider-controlled.
+Runtime support depends on the head unit, codecs, DRM, service sign-in rules and provider availability. There is no bundled CDM. Website sessions use the Browser runtime's profile storage where supported. Sign out on shared vehicles. For silent video, select **Unmute** if shown. If another app is using the media route, pause it and select **Audio** to reconnect. The app retries brief audio interruptions and leaves existing connections in place.
+
+Movies and TV Shows open Streams 1–3 directly inside the BMW browser because some players refuse embedded frames. Select **Change** to switch streams. Streams 4–9 start in restricted frames. Choose **Open player** if the provider refuses to load. Sports keeps its restricted frame. Direct players use a separate internal tab, with the catalogue kept in the background. The launcher closes new pop-up tabs and checks the selected player address. It cannot remove all overlays inside a site.
+
+The app requests British English for the browser and catalogue. Account preferences and individual websites can override it. Select **Search titles** to use the on-screen keyboard and choose **Search** to see results. Players request autoplay. In-player advertising, manual play requirements and regional availability remain provider-controlled.
 
 History and keys are stored locally. After entry, keys are in an owner-only settings file on the head unit. Users with privileged filesystem access could read them. Use the per-title **Forget** control for history. Do not distribute the contents of the app's data directory.
 

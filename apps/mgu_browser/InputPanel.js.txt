@@ -14,7 +14,7 @@
     .keys{width:100%;bottom:0;padding:clamp(5px,1vh,14px) max(2vw,(100vw - 1100px)/2);border-top:1px solid #ffffff22}
     .row{display:flex;justify-content:center;gap:.42em;padding:.17em 0}
     button{appearance:none;font:inherit;font-weight:540;color:inherit;background:#2a2d34;border:0;cursor:pointer;text-align:center;border-radius:.52em;min-width:0;outline:0;touch-action:manipulation}
-    .row button{flex:1;height:clamp(33px,6.5vh,65px);max-width:12%}
+    .row button{flex:1;height:clamp(30px,10vh,54px);max-width:12%}
     button:hover,button.sel{background:#454a56}
     button.sel{outline:2px solid #93ebd4;outline-offset:1px}
     button:active{transform:scale(.96)}
@@ -119,7 +119,7 @@
   function openKeys(f){
     if(field===f&&host.isConnected)return;
     close();field=f;shift=symbols=false;
-    show();panel=node('div','panel keys');panel.setAttribute('role','group');panel.setAttribute('aria-label','On-screen keyboard');root.append(panel);draw();
+    show();panel=node('div','panel keys');panel.setAttribute('role','group');panel.setAttribute('aria-label','On-screen keyboard');root.append(panel);draw();if(local){x=y=0;highlight()}
     requestAnimationFrame(()=>{
       if(field!==f)return;
       const over=f.getBoundingClientRect().bottom-panel.getBoundingClientRect().top+12;

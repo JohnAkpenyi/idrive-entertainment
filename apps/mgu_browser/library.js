@@ -1,10 +1,10 @@
 'use strict';
 const http=require('http'),crypto=require('crypto'),path=require('path');
 const URL=require('url').URL,qs=require('querystring');
-const pages=require('./pages');
+const pages=require('./pages'),playerPage=require('./player_page');
 const catalogue=/^(trending\/(movie|tv)\/week|(movie|tv)\/(popular|top_rated|now_playing|on_the_air|[0-9]+)|tv\/[0-9]+\/season\/[0-9]+|search\/multi|discover\/(movie|tv))$/;
 const Downloads=require('./downloads');
-function build(dir,access,allowed,home,player){
+function build(dir,access,allowed,home,player,openPlayer){
     const pool=new Downloads();
     const file=path.join(dir,'recent.json');
     let server=null,origin='',route='',channel=null,serial=0;
@@ -18,6 +18,11 @@ function build(dir,access,allowed,home,player){
         if(m.op==='player'){if(player)player(m.active===true);return {}}
         if(m.op==='home'){setImmediate(home);return {}}
         if(kind!=='sports'){
+            if(m.op==='openPlayer'){
+                const page=playerPage(m);
+                if(!page||!openPlayer||!valid())throw Error();
+                return {opened:!!(await openPlayer(page))}
+            }
             if(m.op==='history'&&Array.isArray(m.items)&&m.items.length<=100&&JSON.stringify(m.items).length<=650000){
                 access.save(file,m.items);return {}
             }

@@ -197,7 +197,7 @@ function header(){
    searchTimer=setTimeout(()=>search(query),650)
  };
  q.onkeydown=e=>{if(e.key==='Enter'){clearTimeout(searchTimer);search(query)}};
- nav.append(q);q.focus()
+ nav.append(q);q.focus({preventScroll:true})
 }
 function empty(text,action){const n=el('div',null,'empty');n.append(el('p',text));if(action)n.append(btn('Try again',action,'soft'));return n}
 function list(data,type){return (data.results||[]).filter(m=>!m.adult&&m.poster_path&&['movie','tv'].includes(m.media_type||type)).map(m=>clean(m,type))}
@@ -405,7 +405,18 @@ function playerURL(m,s,e,feed,t){
  else if(feed===4)url.searchParams.set('autoPlay','true');
  return url
 }
-function watch(m,s=1,e=1,feed=0){
+function showStreams(failed){
+ const a=active;if(!a||!a.direct)return;
+ clearTimeout(hideTimer);
+ const hint=$('hint');hint.replaceChildren();
+ hint.append(el('p',failed?'Player unavailable. Choose another stream.':'Choose a stream or retry this player.'));
+ hint.append(btn('Retry stream '+(a.feed+1),()=>watch(a.m,a.s,a.e,a.feed,true),'white'));
+ $('tools').classList.remove('hide');
+ const select=$('tools').querySelector('select');
+ select.focus({preventScroll:true});
+ select.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+}
+function watch(m,s=1,e=1,feed=0,direct=feed<3){
  if(!Number.isInteger(feed)||!feeds[feed])feed=0;
  if(active)stopPlayer(false);
  cancelDeferred();
@@ -419,14 +430,21 @@ function watch(m,s=1,e=1,feed=0){
  nav.inert=main.inert=true;
  const box=el('div');box.id='watch';document.body.append(box);document.body.style.overflow='hidden';
  const hint=el('div','Opening player…');hint.id='hint';box.append(hint);
- const frame=el('iframe');frame.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;frame.title=m.title;frame.src=url.href;box.append(frame);
+ const frame=el(direct?'div':'iframe');if(!direct){frame.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;frame.title=m.title;frame.src=url.href;box.append(frame)}
  const zone=el('div');zone.id='reveal';zone.onmouseenter=reveal;zone.onclick=reveal;
  const bar=el('div',null,'topline');bar.id='tools';bar.onmouseleave=reveal;
  const select=el('select');feeds.forEach((_,i)=>select.add(new Option('Stream '+(i+1),String(i))));select.value=String(feed);select.setAttribute('aria-label','Stream');select.onchange=()=>watch(m,active.s,active.e,+select.value);select.onblur=reveal;
  bar.append(btn('Back',back,'','back'),el('b',m.title+(m.type==='tv'?'  ·  S'+s+' E'+e:'')),el('div',null,'spring'),select);
- box.append(zone,bar);active={m,s,e,frame,origin:url.origin,feed,last:0,resumeAt:t,resumeLength:old?.duration||0,time:t,duration:old?.duration||0};source=feed;
+ if(!direct)bar.append(btn('Open player',()=>watch(m,s,e,feed,true),'soft'));
+ box.append(zone,bar);active={m,s,e,direct,frame,origin:url.origin,feed,last:0,resumeAt:t,resumeLength:old?.duration||0,time:t,duration:old?.duration||0};source=feed;
  reveal();
  const ticket=active,nextFeed=(feed+1)%feeds.length;
+ if(direct){
+   rpc({op:'openPlayer',id:m.id,kind:m.type,s,e,feed,time:t}).then(result=>{
+     if(active===ticket&&!result.opened)showStreams(true)
+   }).catch(()=>{if(active===ticket)showStreams(true)});
+   return
+ }
  setTimeout(()=>{
    if(active!==ticket||ticket.last||document.getElementById('alternative'))return;
    const tip=el('div',null,'switch');tip.id='alternative';
@@ -464,7 +482,7 @@ async function next(a){
  }catch{}
 }
 window.addEventListener('message',event=>{
- const a=active;if(!a||(event.origin!==a.origin&&!(a.feed===2&&event.origin==='https://vidsrc.sh'))||event.source!==a.frame.contentWindow)return;
+ const a=active;if(!a||a.direct||(event.origin!==a.origin&&!(a.feed===2&&event.origin==='https://vidsrc.sh'))||event.source!==a.frame.contentWindow)return;
  let payload=event.data;if(typeof payload==='string'){try{payload=JSON.parse(payload)}catch{return}}
  if(!payload||!payload.data||a.advanced)return;
  const d=payload.data;
@@ -499,7 +517,7 @@ function stopPlayer(update=true){
 }
 window.addEventListener('keydown',e=>{
  if(active){reveal();if(e.key==='Tab'&&!$('tools').contains(e.target)){e.preventDefault();$('tools').querySelector('button').focus()}return}
- if(e.target.matches('input,select'))return;
+ if(e.defaultPrevented||!(e.target instanceof Element)||e.target.matches('input,select'))return;
  if(!['ArrowDown','ArrowUp','ArrowRight','ArrowLeft'].includes(e.key))return;
  const from=document.activeElement;
  if(!from.matches('button')){document.querySelector('main button')?.focus();return}

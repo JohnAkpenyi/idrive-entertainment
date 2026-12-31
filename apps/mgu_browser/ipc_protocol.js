@@ -33,7 +33,7 @@ class Channel extends EventEmitter {
     pending(){return this.socket.writableLength||this.socket.bufferSize||0;}
     json(value){
         let body=Buffer.from(JSON.stringify(value));
-        if(body.length>MAX_JSON)body=Buffer.from(JSON.stringify(value&&Number.isInteger(value.id)?{id:value.id,error:'Browser-Nachricht zu groß'}:{event:'fault',value:'Browser-Nachricht zu groß'}));
+        if(body.length>MAX_JSON)body=Buffer.from(JSON.stringify(value&&Number.isInteger(value.id)?{id:value.id,error:'Browser message too large'}:{event:'fault',value:'Browser message too large'}));
         return this.send(1,body);
     }
 }

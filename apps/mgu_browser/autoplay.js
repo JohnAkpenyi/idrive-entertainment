@@ -1,0 +1,27 @@
+'use strict';
+// One short start sequence per selection. A user gesture, page change or
+// successful playback cancels outstanding retries, including a pending play().
+module.exports=function autoplay(play,allowed){
+    let timer,attempt=0,deadline=0,sequence=0,busy=false,state={};
+    function stop(){
+        clearTimeout(timer);timer=null;deadline=attempt=0;busy=false;sequence++;state={}
+    }
+    function start(){stop();deadline=Date.now()+15000}
+    function schedule(){
+        if(!deadline||timer||busy||attempt>=3||!state.playerMode||!state.paused)return;
+        const id=sequence;
+        timer=setTimeout(async()=>{
+            timer=null;
+            if(sequence!==id||Date.now()>deadline||!allowed()||!state.playerMode||!state.paused)return;
+            busy=true;attempt++;
+            try{await play();if(sequence===id)stop()}
+            catch(e){if(sequence===id){busy=false;schedule()}}
+        },[state.duration>0?350:1200,2200,4500][attempt])
+    }
+    function media(s){
+        if(!deadline)return;
+        if(s.ended||s.playing||Date.now()>deadline)return stop();
+        state=s;schedule()
+    }
+    return {start,stop,media}
+};

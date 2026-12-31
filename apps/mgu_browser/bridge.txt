@@ -15,7 +15,7 @@ function controls(){
 }
 let currentPlayer=null;
 new MutationObserver(()=>{
- const frame=document.querySelector('iframe');
+ const frame=document.querySelector('iframe:not([data-page])');
  if(currentPlayer===frame)return;
  currentPlayer=frame;
  toHost({op:'player',active:!!frame});
@@ -25,6 +25,15 @@ commands.onmessage=evt=>{
  const action=JSON.parse(evt.data);
  if(action && action.type==='progress'){if(typeof videoTick==='function')videoTick(action.t,action.d,action.ended,action.paused);return}
  if(action==='back'){if(!window.dismissInput?.())back();return}
+ if(action==='streams'||action==='failed'){
+    if(typeof showStreams==='function')showStreams(action==='failed');
+    return
+ }
+ if(window.isTyping()){
+    const key=action==='press'?'Enter':action==='up'?'ArrowUp':action==='down'?'ArrowDown':action<0?'ArrowLeft':'ArrowRight';
+    for(let n=0;n<(typeof action==='number'?Math.abs(action):1);n++)window.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+    return
+ }
  if(window.isPicking()){
     const key=action==='press'?'Enter':action==='up'||action<0?'ArrowUp':'ArrowDown';
     for(let n=0;n<(typeof action==='number'?Math.abs(action):1);n++)window.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
@@ -35,7 +44,7 @@ commands.onmessage=evt=>{
  if(action==='press'){
     if(i<0)list[0].focus();
     else if(list[i].tagName==='SELECT')list[i].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-    else if(list[i].tagName==='INPUT')list[i].focus();
+    else if(list[i].tagName==='INPUT')list[i].click();
     else list[i].click();
     return
  }

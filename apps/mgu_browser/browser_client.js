@@ -9,20 +9,20 @@ class BrowserClient extends EventEmitter {
     }
     connect(){
         const socket=net.createConnection(this.socketPath);let connected=false;
-        socket.on('error',e=>{this.emit('diagnostic','Browser-Verbindung: '+e.code);});socket.on('connect',()=>{connected=true;this.cancelController();this.surface=null;this.channel=new Channel(socket);this.channel.on('json',m=>this.receive(m));this.channel.on('frame',b=>this.frame(b));this.state();});
+        socket.on('error',e=>{this.emit('diagnostic','Browser connection '+e.code);});socket.on('connect',()=>{connected=true;this.cancelController();this.surface=null;this.channel=new Channel(socket);this.channel.on('json',m=>this.receive(m));this.channel.on('frame',b=>this.frame(b));this.state();});
         socket.once('close',()=>{
             this.cancelController();this.channel=null;this.child=null;this.surface=null;this.controllerFullscreen=undefined;this.scrollRest=0;
-            this.pending.forEach(p=>{clearTimeout(p.timer);p.reject(new Error('Browser-Dienst getrennt'));});this.pending.clear();
+            this.pending.forEach(p=>{clearTimeout(p.timer);p.reject(new Error('Browser service disconnected'));});this.pending.clear();
             // An established backend disappearing must clear its picture and
             // release the frontend's owned vehicle audio route immediately.
             // Initial connection retries and intentional shutdown stay quiet.
-            if(connected&&!this.closed)this.emit('blocked','Browser-Dienst getrennt');
+            if(connected&&!this.closed)this.emit('blocked','Browser service disconnected');
             if(!this.closed)this.retry=setTimeout(()=>this.connect(),2000);
         });
     }
     state(){
         const allowed=this.gate.check().allowed;
-        if(allowed!==this.lastAllowed){this.cancelController();this.generation++;this.lastAllowed=allowed;if(!allowed){this.child=null;this.emit('blocked','Browser nicht im Vordergrund');}}
+        if(allowed!==this.lastAllowed){this.cancelController();this.generation++;this.lastAllowed=allowed;if(!allowed){this.child=null;this.emit('blocked','Browser is in the background');}}
         if(this.channel)this.channel.json({op:'state',allowed,generation:this.generation,frames:2});
     }
     receive(m){
@@ -72,8 +72,8 @@ class BrowserClient extends EventEmitter {
     controller(op,delta,mode){
         const focus=delta!==null;
         if(!focus)this.scrollPending=null;
-        if(focus&&(!Number.isInteger(delta)||!delta||Math.abs(delta)>16))return Promise.reject(new Error('Ungueltige Controller-Drehung'));
-        if(!this.channel||!this.gate.check().allowed)return Promise.reject(new Error('Browser nicht freigegeben'));
+        if(focus&&(!Number.isInteger(delta)||!delta||Math.abs(delta)>16))return Promise.reject(new Error('Invalid dial movement'));
+        if(!this.channel||!this.gate.check().allowed)return Promise.reject(new Error('Browser unavailable'));
         if(this.lastAllowed!==true)this.state();
         if(this.controllerMode&&this.controllerMode!==mode)this.cancelController();this.controllerMode=mode;
         const queue=this.controllerQueue||(this.controllerQueue=[]),last=queue[queue.length-1];
@@ -130,10 +130,10 @@ class BrowserClient extends EventEmitter {
         return work;
     }
     request(op,args){
-        if(!this.channel)return Promise.reject(new Error(require('./browser_service_status').explain()||'Browser-Dienst noch nicht bereit'));
-        if(op!=='stop'&&!this.gate.check().allowed)return Promise.reject(new Error(this.gate.check().reason||'Browser nicht freigegeben'));
+        if(!this.channel)return Promise.reject(new Error(require('./browser_service_status').explain()||'Browser is starting'));
+        if(op!=='stop'&&!this.gate.check().allowed)return Promise.reject(new Error(this.gate.check().reason||'Browser unavailable'));
         this.state();const id=++this.next;
-        return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Browser-Dienst: Zeitlimit'));},['start','navigate','mediaDemo','wifiScan','vaultUnlock'].includes(op)?30000:15000);this.pending.set(id,{resolve,reject,timer});this.channel.json(Object.assign({},args||{},{id,op}));});
+        return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Browser request timed out'));},['start','navigate','mediaDemo','wifiScan','vaultUnlock'].includes(op)?30000:15000);this.pending.set(id,{resolve,reject,timer});this.channel.json(Object.assign({},args||{},{id,op}));});
     }
     start(url,options){this.cancelController();return this.request('start',{url,options});}navigate(url){this.cancelController();return this.request('navigate',{url});}tap(x,y,options){this.cancelController();return this.request('tap',{x,y,options});}
     hover(x,y,modifiers){return this.request('hover',{x,y,modifiers});}drag(points,options){this.cancelController();return this.request('drag',{points,options});}
@@ -147,7 +147,7 @@ class BrowserClient extends EventEmitter {
     setLocale(locale){return this.request('locale',{locale});}
     wifiStatus(){return this.request('wifiStatus');}wifiConnect(ssid,password){return this.request('wifiConnect',{ssid,password});}wifiReconnect(){return this.request('wifiReconnect');}
     wifiScan(){return this.request('wifiScan');}
-    stop(reason){this.cancelController();this.child=null;this.emit('blocked',reason||'Browser geschlossen');return this.request('stop').catch(()=>{});}
+    stop(reason){this.cancelController();this.child=null;this.emit('blocked',reason||'Browser closed');return this.request('stop').catch(()=>{});}
     destroy(){this.cancelController();this.closed=true;clearInterval(this.timer);clearTimeout(this.retry);if(this.channel)this.channel.socket.destroy();}
 }
 module.exports=BrowserClient;

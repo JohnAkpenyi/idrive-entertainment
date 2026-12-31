@@ -9,7 +9,7 @@ for kind in ['movie','tv','sports']:
  s=s.replace('</style>',"""button:focus,select:focus,input:focus{outline:3px solid white;outline-offset:-3px}
  @media(min-aspect-ratio:2/1){:root{font-size:17px}.hero{min-height:54vh;padding:1em var(--pad)}.hero h1{font-size:2.2em}.copy p{-webkit-line-clamp:1}header{height:3.35em}.actions{margin-top:.7em}.meta{margin:.45em 0}}
  </style>""")
- picker=(d/'InputPanel.js.txt').read_text().replace('function editable(el){','function editable(el){return false;').replace('window.dismissInput=close;', 'window.dismissInput=close;window.isPicking=()=>!!picker;')
+ picker=(d/'InputPanel.js.txt').read_text().replace('window.dismissInput=close;', 'window.dismissInput=close;window.isPicking=()=>!!picker;window.isTyping=()=>!!field;')
  bridge=';'+picker+'\n'+(d/'bridge.txt').read_text()
  init="start()" if kind=='sports' else "rpc({op:'init'}).then(items=>start('"+kind+"',Array.isArray(items)?items:[]))"
  s=s.replace('</script>',bridge+'\n'+init+';\n</script>')

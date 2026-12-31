@@ -22,32 +22,43 @@ mgu.run({async start(ctx){
  require('./browser_layout')(display);
  const monitor=drive.monitor(ctx),gate=monitor.gate,browser=new Browser({gate}),net=new Connection(browser);
  const vault=require('./access')(ctx.dataDir);
- let playBefore=0,watching=false,resizeAfter=0,lastProgress=0;
+ let direct=null,localTab='',popup='',failure='',closingTimer=null,startupTimer=null;
+ let watching=false,resizeAfter=0,lastProgress=0;
+ const autoplay=require('./autoplay')(()=>browser.mediaAction('play'),
+    ()=>watching&&screen==='web'&&!remote&&!popup&&!failure&&gate.check().allowed);
  const library=require('./library')(ctx.dataDir,vault,()=>gate.check().allowed,home,active=>{
-    watching=active;lastProgress=0;playBefore=active?Date.now()+15000:0;
- });
+    if(direct)return;
+    watching=active;lastProgress=0;if(active)autoplay.start();else autoplay.stop();
+ },openPlayer);
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
  let wifiReturn=3,dialog=null,backdrop=false;
  let playback='',probeTimer=null,probeId=0;
  let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
  let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
- let media={},mediaFocus=1,showUntil=0,toolbar=false,scrollPoint=null,area=null,audible=false,canBack=false;
+ let media={},mediaFocus=1,showUntil=0,toolbar=false,scrollPoint=null,area=null,canBack=false;
  const audio=new Audio({signals:ctx.signals,visible:()=>gate.check().allowed&&screen==='web',
-    requestFocus:async()=>{if(!gate.check().allowed||screen!=='web')throw Error('audio-not-visible')},
+    requestFocus:async()=>{
+        if(!gate.check().allowed||screen!=='web')throw Error('audio-not-visible');
+        await ui.open('MAIN');
+        if(!gate.check().allowed||screen!=='web'||(ui.hasFocus&&!ui.hasFocus('MAIN')))throw Error('audio-focus-unavailable')
+    },
     start:()=>browser.request('audioRoute',{enabled:true}),
     stop:()=>browser.child&&gate.check().allowed?browser.request('audioRoute',{enabled:false}):Promise.resolve()});
+ const sound=new (require('./sound'))({route:audio,status:()=>browser.request('audioStatus'),note,
+    active:()=>screen==='web'&&!popup&&gate.check().allowed});
  function note(s){toast=s;until=Date.now()+3700}
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
  function mode(name,i){dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
- function release(){audible=false;return audio.release().catch(()=>{})}
+ function release(){return sound.stop()}
  function reset(){
     clearTimeout(probeTimer);probeId++;playback='';
-    ++session;watching=false;playBefore=0;library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
+    clearTimeout(startupTimer);clearTimeout(closingTimer);direct=null;localTab=popup=failure='';
+    ++session;watching=false;autoplay.stop();library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
     editing=false;mode('apps',which);dial.reset()
  }
  function home(){
     const running=screen==='web'||browser.child;
-    reset();if(running)safe(()=>browser.stop('Closed'))
+    reset();if(running)return safe(()=>browser.stop('Closed'))
  }
  function showAccess(kind){
     const from=screen,focus=index;
@@ -77,6 +88,7 @@ mgu.run({async start(ctx){
     if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
     if(screen==='web'){
         if(media.fullscreen)return safe(()=>browser.mediaAction('exit'));
+        if(direct)return leavePlayer('back');
         if(!remote&&library.send('back'))return;
         if(remote&&canBack)return safe(()=>browser.back());
         home()
@@ -111,10 +123,10 @@ mgu.run({async start(ctx){
     if(!gate.check().allowed)return;
     const item=services[i],key=item[1]==='sports'?'sports':'cinema';
     if(!item[3]&&!vault.configured(key)){showAccess(key);return}
-    if(!ready){note('Check the Browser runtime in the Store');return}
+    if(!ready){note(require('./browser_service_status').explain()||'Check the Browser runtime in the Store');return}
     if(net.pending||(net.internet===false&&net.status.connected===false)){openNetwork();return}
     const seq=++session;
-    mode('web');remote=!!item[3];frame=null;media={};viewport='';canBack=false;
+    mode('web');failure='';remote=!!item[3];frame=null;media={};viewport='';canBack=false;
     try{
         const url=remote?item[1]:await library.open(item[1]);
         if(seq!==session||!gate.check().allowed)return;
@@ -128,7 +140,57 @@ mgu.run({async start(ctx){
         // encrypted browser profile independently before the selected URL.
         await browser.start(url,{restore:false});
         if(active()){if(warning)note(warning);queueProbe()}
-    }catch(e){if(session===seq){home();note('Could not open this service. Check Wi-Fi.')}}
+    }catch(e){if(session===seq){home();note('Could not open this service. Check Wi-Fi or retry.')}}
+ }
+ function startPlayer(item){
+    clearTimeout(startupTimer);autoplay.start();
+    startupTimer=setTimeout(()=>{
+        if(item===direct&&!item.leaving&&!popup&&gate.check().allowed)
+            note('If the video has stalled, select Reload or Change.')
+    },18000)
+ }
+ function resetView(){
+    clearTimeout(startupTimer);
+    frame=null;media={};viewport='';area=null;keyboard=null;draft='';editing=false;
+    canBack=false;toolbar=false;index=0;targets=[];autoplay.stop();watching=false;release()
+ }
+ async function openPlayer(page){
+    if(direct||remote||screen!=='web'||!localTab||!gate.check().allowed)return false;
+    const item=direct={page,id:'',leaving:'',started:false};
+    resetView();
+    try{
+        // Create an app-controlled blank target first. No URL from an embed
+        // or its window.open calls can become the destination.
+        const tab=await browser.newTab('');
+        if(item!==direct||!gate.check().allowed)return false;
+        if(!tab.id||tab.id===localTab||tab.detached)throw Error();
+        item.id=tab.id;
+        if(item.leaving){closePlayer(item);return true}
+        item.started=true;watching=true;lastProgress=0;startPlayer(item);
+        await browser.navigate(page.url);
+        return true
+    }catch(e){
+        if(item===direct){
+            if(item.id)leavePlayer('failed');
+            else{direct=null;resetView();if(localTab)safe(()=>browser.selectTab(localTab))}
+        }
+        return false
+    }
+ }
+ function finishPlayer(item){
+    if(item!==direct)return;
+    clearTimeout(closingTimer);direct=null;resetView();
+    if(!library.send(item.leaving||'failed')){home();note('Connection lost. Open the app again.')}
+ }
+ function closePlayer(item){
+    if(!item.id||item.closing)return;
+    item.closing=true;
+    browser.closeTab(item.id).catch(()=>{if(direct===item){home();note('Player closed. Choose a different stream.')}})
+ }
+ function leavePlayer(action){
+    const item=direct;if(!item||item.leaving)return;
+    item.leaving=action;resetView();closePlayer(item);
+    closingTimer=setTimeout(()=>{if(direct===item){home();note('Player did not respond. Open the app again.')}},5500)
  }
  function needsDRM(){return screen==='web'&&remote&&['Netflix','Prime Video','Disney+','Crunchyroll'].includes(services[which][0])}
  function queueProbe(manual){
@@ -141,11 +203,15 @@ mgu.run({async start(ctx){
        try{caps=await browser.request('mediaCapabilities')}catch(e){}
        if(id!==probeId||!needsDRM()||!gate.check().allowed)return;
        playback=playbackStatus(caps);
-       if(manual||playback.indexOf('unavailable')!==-1)note(playback);
+       if(manual)note(playback);
     },manual?0:1800)
  }
  function checkURL(url){
-    if(screen!=='web'||!url||url==='about:blank')return;
+    if(screen!=='web'||popup||!url||url==='about:blank')return;
+    if(direct){
+        if(!direct.leaving&&(url!==localURL||direct.started)&&!direct.page.matches(url))leavePlayer('failed');
+        return
+    }
     let allowed=false;
     try{const u=new URL(url);allowed=remote?(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&services[which][3].includes(u.hostname)):u.origin+u.pathname===localURL}catch(e){}
     if(!allowed){home();note('Outside link blocked')}
@@ -155,39 +221,55 @@ mgu.run({async start(ctx){
     if(warning&&gate.check().allowed)note(warning)
  });
  browser.on('ready',()=>{ready=true;lastRefresh=0});
- browser.on('fault',()=>{if(screen==='web'){home();note('Playback unavailable')}});
+ browser.on('fault',()=>{
+    if(screen!=='web'||popup)return;
+    if(direct){leavePlayer('failed');return}
+    if(!browser.child){home();note('Browser stopped. Open the app again.');return}
+    autoplay.stop();failure='Page unavailable. Check Wi-Fi or try again.';frame=null;toolbar=true;index=0;release()
+ });
  browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
  browser.on('network',s=>{if(!net.pending&&s&&typeof s.https==='boolean')net.internet=s.https});
- browser.on('navigation',url=>{checkURL(url);if(!playback)queueProbe()});
+ browser.on('navigation',url=>{checkURL(url);if(!popup&&needsDRM())queueProbe()});
  browser.on('navigationState',s=>{canBack=!!s.canBack;checkURL(s.url)});
- browser.on('tabSelected',t=>{if(t.popup){safe(()=>browser.closeTab(t.id));return}checkURL(t.url)});
- browser.on('dialog',d=>{if(d&&d.id)safe(()=>browser.request('dialogReply',{dialogId:d.id,accept:false}))});
- browser.on('frame',f=>{if(screen==='web'&&gate.check().allowed){frame=f;record.setImage(700,f.width,f.height,f.rgba);bridge.markDirty(700,f.dirty)}});
+ browser.on('tabSelected',t=>{
+    if(screen!=='web')return;
+    if(t.popup){
+        popup=t.id;
+        const id=session;
+        browser.closeTab(t.id).catch(()=>{if(id===session&&popup===t.id)home()});
+        setTimeout(()=>{if(id===session&&popup===t.id)home()},3000);
+        return
+    }
+    popup='';
+    if(!remote){
+        if(!direct)localTab=t.id;
+        else if(t.id===localTab){if(t.url&&t.url!==localURL){home();return}finishPlayer(direct);return}
+        else if(!direct.id)direct.id=t.id;
+    }
+    checkURL(t.url)
+ });
+ browser.on('dialog',d=>{if(d&&d.id)safe(()=>browser.request('dialogReply',{dialogId:d.id,accept:d.type==='beforeunload'&&!!(popup||(direct&&direct.leaving))}))});
+ browser.on('frame',f=>{if(screen==='web'&&!popup&&!failure&&(!direct||(direct.started&&!direct.leaving))&&gate.check().allowed){frame=f;record.setImage(700,f.width,f.height,f.rgba);bridge.markDirty(700,f.dirty)}});
  let editing=false;
  browser.on('input',info=>{
+    if(!remote||popup)return;
     if(screen==='web'&&info.editable&&!editing&&!keyboard){typeField('web');masked=!!info.password}
     editing=!!info.editable;
  });
  let masked=false;
  browser.on('media',s=>{
-    if(screen!=='web')return;
+    if(screen!=='web'||popup||failure||(direct&&(!direct.started||direct.leaving)))return;
     if(!!media.fullscreen!==!!s.fullscreen){viewport='';showUntil=Date.now()+3100;mediaFocus=1}
     const pausedNow=s.paused&&!media.paused;
     media=s;
-    if(!remote&&playBefore&&s.playerMode&&gate.check().allowed){
-        if(s.playing||Date.now()>playBefore)playBefore=0;
-        else if(s.paused===true){
-            playBefore=0;browser.mediaAction('play').catch(()=>{});
-        }
-    }
+    if(direct&&s.playing&&s.currentTime>0)clearTimeout(startupTimer);
+    autoplay.media(s);
     if(!remote&&watching&&services[which][1]!=='sports'&&Number.isFinite(s.currentTime)&&Number.isFinite(s.duration)&&s.duration>0&&
         (s.ended||pausedNow||Date.now()-lastProgress>=4000)){
         lastProgress=Date.now();
         library.send({type:'progress',t:s.currentTime,d:s.duration,ended:!!s.ended,paused:!!s.paused});
     }
-    if(s.audible===true&&!audible&&gate.check().allowed){
-        audible=true;audio.acquire().catch(()=>note('Audio busy or unavailable'))
-    }else if(s.audible===false&&audible)release()
+    sound.media(s)
  });
  function focus(d){
     if(!targets.length)return;
@@ -197,7 +279,8 @@ mgu.run({async start(ctx){
  function press(){const t=targets[index];if(t)safe(t.run)}
  const actions=['back','toggle','forward','mute','exit'];
  function control(a,d){
-    if(!gate.check().allowed)return;
+    if(!gate.check().allowed||popup)return;
+    if(a==='press')autoplay.stop();
     if(screen!=='web'||keyboard||toolbar){
         if(a==='press')return press();
         if(a==='rotate')return focus(d);
@@ -221,7 +304,7 @@ mgu.run({async start(ctx){
     }
     if(a==='left')return back();
     if(a==='right'){toolbar=true;index=0;browser.cancelController();return}
-    if(!remote&&library.send(a==='rotate'?d:a))return;
+    if(!remote&&!direct&&library.send(a==='rotate'?d:a))return;
     safe(()=>a==='rotate'?browser.focusPage(d):a==='press'?browser.pressPage():browser.scroll(a==='up'?-220:220))
  }
  const dial=new Dial({focus:d=>control('rotate',d),press:()=>control('press'),toolbar:()=>control('left'),keyboard:()=>control('right'),scroll:d=>control(d<0?'up':'down')});
@@ -229,7 +312,8 @@ mgu.run({async start(ctx){
  ctx.controller.onInput(feed);bridge.setControllerHandler(feed);
  const oldTouch=display._touch.bind(display);
  display._touch=function(phase,x,y){
-    if(!gate.check().allowed)return;
+    if(!gate.check().allowed||popup)return;
+    if(phase===1)autoplay.stop();
     if(screen==='web'&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
         const size=browser.viewport||frame,px=x*size.width/area.w,py=(y-area.y)*size.height/area.h;
         if(phase===1){scrollPoint={x:px,y:py,moved:false};toolbar=false}
@@ -377,21 +461,30 @@ mgu.run({async start(ctx){
     row.forEach((b,i)=>button(64+i*247,404,233,68,b[0],b[1],'fn'+i,i===5?'#175247':null))
  }
  function player(){
-    const full=media.fullscreen,top=full||(!remote&&!toolbar&&frame)?0:68;
+    const full=media.fullscreen&&!failure,top=full||(!direct&&!remote&&!toolbar&&frame)?0:68;
     area={x:0,y:top,w:1600,h:bottom-top};
-    if(frame)c.image(700,0,top,1600,bottom-top);
+    if(failure){
+        text(failure,800,230,30,null,'center');
+        button(636,274,328,68,'Retry',async()=>{const i=which,seq=session+1;await home();if(seq===session&&screen==='apps')return launch(i)},'retry','#175247')
+    }else if(frame)c.image(700,0,top,1600,bottom-top);
     else text('Opening '+services[which][0]+'…',800,bottom/2,27,'#c3c9d5','center');
     if(top){
        button(16,7,137,52,'Back',back,'web-back');
        button(170,7,137,52,'Apps',home,'web-home');
-       if(needsDRM()){
-           const missing=playback.indexOf('unavailable')!==-1;
-           text(services[which][0],343,44,22);
+       if(direct){
+           button(330,7,237,52,'Stream '+direct.page.number+'  ·  Change',()=>leavePlayer('streams'),'streams','#174b45');
+           button(592,7,224,52,'Play / Pause',()=>browser.mediaAction('toggle'),'play-toggle');
+           button(838,7,167,52,'Reload',()=>{if(direct&&direct.started&&!direct.leaving){startPlayer(direct);return browser.reload()}},'retry-player')
+       }else if(needsDRM()){
+           text(services[which][0],336,44,22);
            const anime=services[which][0]==='Crunchyroll';
-           if(anime)button(514,7,133,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
-           button(anime?662:607,7,anime?493:548,52,missing?'Protected playback unavailable':playback?'Check playback support':'Checking playback…',()=>queueProbe(true),'capabilities',missing?'#543519':'#20242c');
-       }else text(services[which][0],800,44,23,null,'center');
-       button(1190,7,184,52,'Keyboard',()=>{masked=true;typeField('web')},'keyboard');
+           if(anime)button(499,7,125,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
+           button(anime?638:509,7,anime?373:502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
+       }else if(remote)text(services[which][0],610,44,23,null,'center');
+       else button(390,7,260,52,'Return to page',()=>{toolbar=false;index=0},'return-page');
+       button(1027,7,direct?345:153,52,media.muted?'Unmute':sound.reason?'Retry audio':'Audio',()=>media.muted?browser.mediaAction('unmute'):sound.retry(),'audio',sound.reason?'#175247':null);
+       if(remote)button(1193,7,179,52,'Keyboard',()=>{masked=true;typeField('web')},'keyboard');
+       else if(!direct)button(1193,7,179,52,'Play / Pause',()=>browser.mediaAction('toggle'),'toggle');
        button(1390,7,186,52,'Full screen',()=>browser.mediaAction('fullscreen'),'full')
     }
     if(full&&showUntil>Date.now()){

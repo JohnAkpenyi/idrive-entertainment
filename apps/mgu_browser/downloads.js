@@ -18,7 +18,7 @@ function attempt(hostname,route,headers,lease,limit,job){
         function load(address){
             if(done)return;
             const options={hostname,servername:hostname,path:route,agent:false,
-                headers:Object.assign({'Accept-Encoding':'gzip','Save-Data':'on'},headers)};
+                headers:Object.assign({'Accept-Language':'en-GB,en;q=0.9','Accept-Encoding':'gzip','Save-Data':'on'},headers)};
             if(address)options.lookup=(name,opts,callback)=>opts&&opts.all?callback(null,[{address,family:4}]):callback(null,address,4);
             if(lease&&net.isIPv4(lease.ip))options.localAddress=lease.ip;
             req=https.get(options,res=>{
