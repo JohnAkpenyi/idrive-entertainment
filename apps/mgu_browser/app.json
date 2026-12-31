@@ -2,7 +2,7 @@
   "id": "mgu_browser",
   "title": "Entertainment",
   "description": "ID7 launcher for Movies, TV, YouTube and Sports with the Beem-Net browser service. Protected video requires an authorised module.",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "vendor": "custom",
   "loggingId": "OA9B",
   "maxDiskUsage": 268435456,
