@@ -17,7 +17,13 @@ Choose **Sports** for the Sports API key, or **Movies** or **TV Shows** for the 
 
 ## Streaming compatibility
 
-The iDrive browser checks protected video support when Crunchyroll, Netflix, Prime Video or Disney+ opens. The toolbar shows the result and lets you check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
+The iDrive browser checks protected video support when Crunchyroll, Netflix, Prime Video or Disney+ opens. For Crunchyroll, open **Help** next to **Sign in** for the result and **Check video**. On the other services, select the playback status to check again. [MGU Browser's stock engine](https://github.com/pllanaio/mgu-browser/blob/main/docs/DRM.md) ships without Widevine. With the standard Store-only setup, expect protected titles to be unavailable even if you can sign in. A detected module alone cannot guarantee account playback. YouTube, the catalogue and Sports are separate checks. No credentials or DRM components are supplied.
+
+### Crunchyroll verification
+
+Wait for the website to finish checking the browser. If a checkbox appears, tilt right and press to use **Pointer**. To open **Help** from the page, tilt right, turn two clicks clockwise and press. The label changes to **Verification help** when the page title indicates a check. The website may use other titles.
+
+**Reload** refreshes the current tab once. **Check video** checks browser support independently. If verification keeps repeating, try another Wi-Fi connection. The QR code opens [Crunchyroll](https://www.crunchyroll.com/) on a phone. It contains only the public homepage address. Sign-in and playback stay on that device. See [Crunchyroll's supported browsers](https://help.crunchyroll.com/hc/en-us/articles/22728708616852-Getting-started-on-Crunchyroll-website) and [embedded browser limitations](https://developers.cloudflare.com/cloudflare-challenges/reference/supported-browsers/).
 
 For the separate Apple silicon launcher, see [macOS](macOS/README.md). The Mac uses Safari for Crunchyroll, Netflix, Prime Video and Disney+.
 

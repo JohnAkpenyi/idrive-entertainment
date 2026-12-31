@@ -8,6 +8,7 @@ const URL=require('url').URL, zlib=require('zlib');
 const navigation=require('./dial_navigation');
 const playbackStatus=require('./playback');
 const sessions=require('./sessions');
+const crunchyroll=require('./crunchyroll');
 const services=[
  ['Movies','movie','#090a0d'],
  ['TV Shows','tv','#090a0d'],
@@ -40,6 +41,7 @@ mgu.run({async start(ctx){
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
  let wifiReturn=3,dialog=null,backdrop=false;
  let playback='',probeTimer=null,probeId=0;
+ let help=false,verifying=false,codeReady=false;
  let ready=false,overall=false,screen='apps',which=0,index=0,targets=[],lastRefresh=0,frame=null,viewport='',session=0,localURL='',remote=false;
  let toast='',until=0,keyboard=null,draft='',caps=false,symbols=false,ssid='',offset=0;
  let media={},mediaFocus=1,showUntil=0,toolbar=false,scrollPoint=null,area=null,canBack=false;
@@ -55,7 +57,7 @@ mgu.run({async start(ctx){
     active:()=>screen==='web'&&!popup&&gate.check().allowed});
  function note(s){toast=s;until=Date.now()+3700}
  function safe(fn){return Promise.resolve().then(fn).catch(()=>note('Unavailable. Try again.'))}
- function mode(name,i){cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
+ function mode(name,i){help=verifying=false;preferredTool='';cursor=null;dialog=null;screen=name;index=i||0;targets=[];keyboard=null;draft='';toolbar=false;scrollPoint=null;area=null;ctx.display.focusKey=null}
  function release(){return sound.stop()}
  function reset(){
     clearTimeout(probeTimer);probeId++;playback='';
@@ -91,6 +93,7 @@ mgu.run({async start(ctx){
     note('Saved on this head unit')
  }
  function back(){
+    if(help){closeHelp();return}
     if(cursor){cursor=null;return}
     if(dialog){closeAccess();return}
     if(keyboard){draft='';keyboard=null;index=0;targets=[];return}
@@ -202,7 +205,20 @@ mgu.run({async start(ctx){
     closingTimer=setTimeout(()=>{if(direct===item){home();note('Player did not respond. Open the app again.')}},5500)
  }
  function needsDRM(){return screen==='web'&&remote&&['Netflix','Prime Video','Disney+','Crunchyroll'].includes(services[which][0])}
- function queueProbe(manual){
+ function animePage(){return screen==='web'&&remote&&services[which][0]==='Crunchyroll'}
+ function openHelp(){
+    if(!animePage()||popup||failure||media.fullscreen)return;
+    if(!codeReady){
+        const code=crunchyroll.phoneCode();
+        record.setImage(810,code.size,code.size,code.rgba);codeReady=true
+    }
+    browser.cancelController();cursor=scrollPoint=null;toast='';targets=[];preferredTool='';
+    help=toolbar=true;index=0
+ }
+ function closeHelp(){
+    help=toolbar=false;targets=[];index=0;preferredTool='';scrollPoint=null
+ }
+ function queueProbe(manual,immediate){
     if(!needsDRM())return;
     clearTimeout(probeTimer);
     const id=++probeId;
@@ -213,7 +229,7 @@ mgu.run({async start(ctx){
        if(id!==probeId||!needsDRM()||!gate.check().allowed)return;
        playback=playbackStatus(caps);
        if(manual)note(playback);
-    },manual?0:1800)
+    },manual||immediate?0:1800)
  }
  function checkURL(url){
     if(screen!=='web'||popup||!url||url==='about:blank')return;
@@ -234,12 +250,16 @@ mgu.run({async start(ctx){
     if(screen!=='web'||popup)return;
     if(direct){leavePlayer('failed');return}
     if(!browser.child){home();note('Browser stopped. Open the app again.');return}
+    if(help)closeHelp();
     autoplay.stop();failure='Page unavailable. Check Wi-Fi or try again.';frame=null;toolbar=true;index=0;release()
  });
  browser.on('blocked',()=>{if(!browser.channel)ready=false;if(screen==='web')reset()});
  browser.on('network',s=>{if(!net.pending&&s&&typeof s.https==='boolean')net.internet=s.https});
- browser.on('navigation',url=>{cursor=null;checkURL(url);if(!popup&&needsDRM())queueProbe()});
- browser.on('navigationState',s=>{canBack=!!s.canBack;checkURL(s.url)});
+ browser.on('navigation',url=>{cursor=null;verifying=false;checkURL(url);if(!popup&&needsDRM())queueProbe()});
+ browser.on('navigationState',s=>{
+    canBack=!!s.canBack;checkURL(s.url);
+    if(!popup&&animePage())verifying=crunchyroll.verification(s.title)
+ });
  browser.on('tabSelected',t=>{
     if(screen!=='web')return;
     if(t.popup){
@@ -271,14 +291,14 @@ mgu.run({async start(ctx){
  });
  let editing=false;
  browser.on('input',info=>{
-    if(!remote||popup)return;
+    if(!remote||popup||help)return;
     if(screen==='web'&&info.editable&&!editing&&!keyboard){typeField('web');masked=!!info.password}
     editing=!!info.editable;
  });
  let masked=false;
  browser.on('media',s=>{
     if(screen!=='web'||popup||failure||(direct&&(!direct.started||direct.leaving)))return;
-    if(!!media.fullscreen!==!!s.fullscreen){toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
+    if(!!media.fullscreen!==!!s.fullscreen){if(help)closeHelp();toolbar=false;cursor=null;index=0;viewport='';showUntil=Date.now()+3100;mediaFocus=1}
     const pausedNow=s.paused&&!media.paused;
     media=s;
     if(direct&&s.playing&&s.currentTime>0)clearTimeout(startupTimer);
@@ -316,6 +336,11 @@ mgu.run({async start(ctx){
  function control(a,d){
     if(!gate.check().allowed||popup)return;
     if(a==='press')autoplay.stop();
+    if(help){
+        if(a==='left')return closeHelp();
+        if(a==='press')return press();
+        return focus(a==='rotate'?d:a==='up'?-1:1)
+    }
     if(cursor&&area&&frame&&!keyboard){
         if(a==='left'||a==='right'){cursor=null;return}
         if(a==='press'){
@@ -376,7 +401,7 @@ mgu.run({async start(ctx){
  display._touch=function(phase,x,y){
     if(!gate.check().allowed||popup)return;
     if(phase===1){cursor=null;autoplay.stop()}
-    if(screen==='web'&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
+    if(screen==='web'&&!help&&!keyboard&&area&&frame&&y>=area.y&&!(media.fullscreen&&showUntil>Date.now()&&y>area.h-95)){
         const size=browser.viewport||frame,px=x*size.width/area.w,py=(y-area.y)*size.height/area.h;
         if(phase===1){scrollPoint={x:px,y:py,moved:false};toolbar=false}
         else if(phase===2&&scrollPoint){
@@ -530,6 +555,23 @@ mgu.run({async start(ctx){
     const row=[['Cancel',back],[caps?'abc':'ABC',()=>{caps=!caps}], [symbols?'Letters':'#+=',()=>{symbols=!symbols;index=0}],['Space',()=>{if(draft.length<160)draft+=' '}],['Delete',()=>{draft=draft.slice(0,-1)}],['Done',submit]];
     row.forEach((b,i)=>button(64+i*247,404,233,68,b[0],b[1],'fn'+i,i===5?'#175247':null))
  }
+ function showHelp(){
+    text('Crunchyroll',64,75,40);
+    text('Website verification',64,152,29,'#93ebd4');
+    text('Wait for the check to finish. If a box appears, use Pointer to select it.',64,199,24);
+    text('If the check keeps repeating, reload once or try another Wi-Fi network.',64,239,24,'#bcc5cf');
+    text('Protected video',64,310,29,'#93ebd4');
+    text(crunchyroll.videoAdvice(playback),64,357,24);
+    c.image(810,1190,46,296,296);
+    text('Open on your phone',1338,384,26,null,'center');
+    text('crunchyroll.com',1338,418,21,'#bcc5cf','center');
+    button(64,418,206,66,'Back',closeHelp,'help-back');
+    button(288,418,206,66,'Pointer',()=>{closeHelp();startPointer()},'help-pointer');
+    button(512,418,206,66,'Reload',()=>{
+        closeHelp();verifying=false;return browser.reload()
+    },'help-reload');
+    button(736,418,260,66,'Check video',()=>{playback='';queueProbe(false,true)},'help-probe')
+ }
  function player(){
     const full=media.fullscreen&&!failure,top=full||(!direct&&!remote&&!toolbar&&frame)?0:68;
     area={x:0,y:top,w:1600,h:bottom-top};
@@ -547,9 +589,11 @@ mgu.run({async start(ctx){
            button(838,7,167,52,'Reload',()=>{if(direct&&direct.started&&!direct.leaving){startPlayer(direct);return browser.reload()}},'retry-player')
        }else if(needsDRM()){
            button(323,7,158,52,'Pointer',startPointer,'pointer');
-           const anime=services[which][0]==='Crunchyroll';
-           if(anime)button(499,7,125,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
-           button(anime?638:509,7,anime?373:502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
+           if(animePage()){
+               button(499,7,125,52,'Sign in',()=>browser.navigate('https://www.crunchyroll.com/login'),'sign-in');
+               const label=verifying?'Verification help':playbackStatus.label(playback)==='Widevine missing'?'Widevine missing · Help':'Video help';
+               button(638,7,373,52,label,openHelp,'video-help',verifying?'#175247':null)
+           }else button(509,7,502,52,playbackStatus.label(playback),()=>queueProbe(true),'capabilities')
        }else if(remote){
            text(services[which][0],355,44,23);
            button(759,7,240,52,'Pointer',startPointer,'pointer')
@@ -591,7 +635,8 @@ mgu.run({async start(ctx){
         text('Entertainment',64,70,36);
         text('Available when parked',800,235,38,null,'center');
         text('Waiting for Park and zero speed',800,296,24,'#b3bac5','center')
-    }else if(keyboard)keys();
+    }else if(help)showHelp();
+    else if(keyboard)keys();
     else if(screen==='apps')launchpad();
     else if(screen==='wifi')wifi();
     else if(screen==='scan')scanList();
