@@ -20,7 +20,12 @@ const services=[
 mgu.run({async start(ctx){
  const ui=ctx.ui, display=ctx.display;
  require('./browser_layout')(display);
- const monitor=drive.monitor(ctx),gate=monitor.gate,browser=new Browser({gate}),net=new Connection(browser);
+ const pacing=new (require('./frame_pacing'))();
+ const uploadPending=()=>{
+    const socket=display.gpu&&display.gpu.sock;
+    return !!(socket&&(socket.writableLength||socket.bufferSize))
+ };
+ const monitor=drive.monitor(ctx),gate=monitor.gate,browser=new Browser({gate,uploadPending}),net=new Connection(browser);
  const vault=require('./access')(ctx.dataDir);
  let direct=null,localTab='',popup='',failure='',closingTimer=null,startupTimer=null;
  let watching=false,resizeAfter=0,lastProgress=0;
@@ -28,7 +33,7 @@ mgu.run({async start(ctx){
     ()=>watching&&screen==='web'&&!remote&&!popup&&!failure&&gate.check().allowed);
  const library=require('./library')(ctx.dataDir,vault,()=>gate.check().allowed,home,active=>{
     if(direct)return;
-    watching=active;lastProgress=0;if(active)autoplay.start();else autoplay.stop();
+    pacing.reset();watching=active;lastProgress=0;if(active)autoplay.start();else autoplay.stop();
  },openPlayer);
  require('./marks').forEach((v,i)=>record.setImage(800+i,420,218,zlib.inflateSync(Buffer.from(v,'base64'))));
  let wifiReturn=3,dialog=null,backdrop=false;
@@ -53,7 +58,7 @@ mgu.run({async start(ctx){
  function reset(){
     clearTimeout(probeTimer);probeId++;playback='';
     clearTimeout(startupTimer);clearTimeout(closingTimer);direct=null;localTab=popup=failure='';
-    ++session;watching=false;autoplay.stop();library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
+    pacing.reset();++session;watching=false;autoplay.stop();library.close();frame=null;localURL='';viewport='';media={};canBack=false;release();
     editing=false;mode('apps',which);dial.reset()
  }
  function home(){
@@ -150,6 +155,7 @@ mgu.run({async start(ctx){
     },18000)
  }
  function resetView(){
+    pacing.reset();
     clearTimeout(startupTimer);
     frame=null;media={};viewport='';area=null;keyboard=null;draft='';editing=false;
     canBack=false;toolbar=false;index=0;targets=[];autoplay.stop();watching=false;release()
@@ -249,7 +255,17 @@ mgu.run({async start(ctx){
     checkURL(t.url)
  });
  browser.on('dialog',d=>{if(d&&d.id)safe(()=>browser.request('dialogReply',{dialogId:d.id,accept:d.type==='beforeunload'&&!!(popup||(direct&&direct.leaving))}))});
- browser.on('frame',f=>{if(screen==='web'&&!popup&&!failure&&(!direct||(direct.started&&!direct.leaving))&&gate.check().allowed){frame=f;record.setImage(700,f.width,f.height,f.rgba);bridge.markDirty(700,f.dirty)}});
+ let loop,missedFrame=false;
+ browser.on('frame',f=>{
+    if(screen!=='web'||popup||failure||(direct&&(!direct.started||direct.leaving))||!gate.check().allowed){missedFrame=true;return}
+    // Differences are relative to the last browser frame. A suppressed
+    // popup or a new view needs a full refresh before cropping again.
+    const dirty=frame&&!missedFrame?f.dirty:null;
+    missedFrame=false;frame=f;record.setImage(700,f.width,f.height,f.rgba);bridge.markDirty(700,dirty);
+    const playing=media.playing&&!media.paused&&(watching||media.playerMode||media.fullscreen);
+    const gpu=display.active('MAIN')&&display.gpu;
+    if(pacing.arrive(Date.now(),playing,gpu,display.tickT)&&loop)loop.kick()
+ });
  let editing=false;
  browser.on('input',info=>{
     if(!remote||popup)return;
@@ -490,7 +506,7 @@ mgu.run({async start(ctx){
     if(full&&showUntil>Date.now()){
         ['-10s','Play / Pause','+10s','Mute','Exit'].forEach((t,i)=>button(270+i*215,bottom-85,198,62,t,()=>browser.mediaAction(actions[i]),'media'+i,mediaFocus===i?'#175247':null))
     }
-    const w=remote||watching||full?960:1280;
+    const w=remote||watching||full?pacing.width:1280;
     const h=Math.max(200,Math.min(720,Math.round(area.h*w/area.w)));
     const size=w+'x'+h;
     if(browser.child&&viewport!==size&&Date.now()>=resizeAfter){
@@ -499,7 +515,16 @@ mgu.run({async start(ctx){
             catch(e){if(token===session&&viewport===size){viewport='';resizeAfter=Date.now()+4000}}})
     }
  }
- ctx.loop('MAIN',12,()=>{
+ // The GPU path follows renderer ticks. On software displays allow
+ // up to 24 fps for changing images and keep the idle UI at 12 fps.
+ let lastSoft=0,lastSoftAllowed=null;
+ loop=ctx.loop('MAIN',24,()=>{
+    if(!display.active('MAIN')){
+        const now=Date.now(),allowed=gate.check().allowed;
+        if(allowed===lastSoftAllowed&&!pacing.pending&&now>=lastSoft&&now-lastSoft<78)return;
+        lastSoft=now;lastSoftAllowed=allowed
+    }
+    pacing.draw();
     c=ctx.canvas(1600,520).clear('#090a0d');bottom=520+(c.extra||0);targets=[];
     if(!gate.check().allowed){
         text('Entertainment',64,70,36);

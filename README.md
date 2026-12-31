@@ -73,7 +73,9 @@ The app requests compressed catalogue responses and keeps a temporary memory cac
 
 The app waits briefly for scrolling to settle before requesting visible artwork or more rows. Starting a player cancels unfinished catalogue work. The launcher checks internet access when the network changes or when you press **Check internet**. Store services and websites may run their own network checks.
 
-The player asks for a 960-pixel-wide browser view. This can help an adaptive player choose a smaller version. It does not enforce a mobile data budget. For a predictable reduction, use the player's own quality menu when available. Close the player with Back or Apps when finished. Leaving the BMW app or losing the Park condition stops the browser session.
+Playback starts at a browser width of 960 pixels. If updates stay slow or frames keep getting skipped for 3.5 seconds, the app can reduce the width to 800 pixels for the session. That reduces the amount of image data to process at the cost of some sharpness. The native renderer skips unchanged side bars. The software fallback targets up to 24 fps when pictures change. Actual frame rates depend on the head unit, browser and source.
+
+A smaller browser view can help an adaptive player choose a smaller version. It does not enforce a mobile data budget. For a predictable reduction, use the player's own quality menu when available. Close the player with Back or Apps when finished. Leaving the BMW app or losing the Park condition stops the browser session.
 
 ## Launcher artwork
 

@@ -1,8 +1,9 @@
 'use strict';
+const pixelBand=require('./pixel_band');
 const net=require('net'),EventEmitter=require('events'),Channel=require('./ipc_protocol');
 class BrowserClient extends EventEmitter {
     constructor(options){
-        super();this.gate=options.gate;this.channel=null;this.child=null;this.pending=new Map();this.next=0;this.generation=1;this.lastAllowed=false;
+        super();this.gate=options.gate;this.uploadPending=options.uploadPending;this.channel=null;this.child=null;this.pending=new Map();this.next=0;this.generation=1;this.lastAllowed=false;
         this.socketPath=options.socketPath||(process.env.MGU_EMULATOR_MODE==='1'&&process.env.MGU_BROWSER_SOCKET)||'/var/opt/mgu-browser/data/backend.sock';
         this.connect();this.timer=setInterval(()=>this.state(),300);
         this.gate.onBlock=reason=>{this.cancelController();this.generation++;this.child=null;this.emit('blocked',reason);this.state();};
@@ -50,10 +51,16 @@ class BrowserClient extends EventEmitter {
         const w=b.readUInt32LE(4),h=b.readUInt32LE(8),y=b.readUInt32LE(12),rows=b.readUInt32LE(16);
         if(w>1280||h>720||!w||!h||!rows||y+rows>h||b.length!==20+w*rows*4)return;
         const s=this.surface,full=y===0&&rows===h;
+        const dirty=pixelBand.band(s,b,w,h,y,rows);
         if(full){this.surface={width:w,height:h,generation:this.generation,rgba:b.slice(20)};}
         else if(!s||s.width!==w||s.height!==h||s.generation!==this.generation){this.keyframe();return;}
-        else b.copy(s.rgba,y*w*4,20);
-        this.emit('frame',{width:w,height:h,rgba:this.surface.rgba,dirty:{y,rows}});
+        else{
+            // A socket write can still reference the old surface. Never
+            // patch it in place while renderd is reading those bytes.
+            if(this.uploadPending&&this.uploadPending())s.rgba=Buffer.from(s.rgba);
+            b.copy(s.rgba,y*w*4,20);
+        }
+        this.emit('frame',{width:w,height:h,rgba:this.surface.rgba,dirty});
     }
     keyframe(){
         // Ask for a full picture at most every 500 ms when a band cannot be applied.

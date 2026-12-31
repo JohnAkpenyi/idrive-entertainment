@@ -1,6 +1,7 @@
 'use strict';
 // Adapt this app's pixel images to the repo renderer's documented native pixmap
 // protocol. Keeps the framework's native touch, layout and controller handling.
+const pixelBand=require('./pixel_band');
 let controllerHandler=null;
 const fixed={1:2,2:6,4:7,5:8,7:9,8:12,9:7,12:4,13:5,14:1,15:10,16:2,17:4,18:7};
 function convert(words) {
@@ -26,20 +27,21 @@ function markDirty(id,dirty){
     const rec=require('./kit/record'),im=rec.imageById.get(id);if(!im)return;
     const log=im.dirtyLog||(im.dirtyLog=[]);
     if(!dirty||!(dirty.rows>0)){log.length=0;return;}
-    log.push({ver:im.ver,y:dirty.y,end:dirty.y+dirty.rows,w:im.w,h:im.h});if(log.length>DIRTY_LOG)log.shift();
+    log.push({ver:im.ver,x:dirty.x||0,right:(dirty.x||0)+(dirty.width||im.w),y:dirty.y,end:dirty.y+dirty.rows,w:im.w,h:im.h});if(log.length>DIRTY_LOG)log.shift();
 }
 function dirtySince(im,sentVer){
     const log=im.dirtyLog;if(!log||!log.length||typeof sentVer!=='number')return null;
-    let y=Infinity,end=0,expected=(sentVer+1)>>>0,found=false;
+    let x=Infinity,right=0,y=Infinity,end=0,expected=(sentVer+1)>>>0,found=false;
     for(const entry of log){
         if(!found){if(entry.ver!==expected)continue;found=true;}
         else if(entry.ver!==expected)return null;
         if(entry.w!==im.w||entry.h!==im.h)return null;
+        x=Math.min(x,entry.x);right=Math.max(right,entry.right);
         y=Math.min(y,entry.y);end=Math.max(end,entry.end);expected=(expected+1)>>>0;
     }
     // Every version up to the current one must be covered.
     if(!found||((expected-1)>>>0)!==im.ver)return null;
-    return {y,rows:end-y};
+    return x===0&&right===im.w?{y,rows:end-y}:{x,width:right-x,y,rows:end-y};
 }
 function install(){
     const rec=require('./kit/record'),{RenderClient}=require('./kit/renderd'),{Display}=require('./kit/display');
@@ -54,10 +56,10 @@ function install(){
         }else rect=dirtySince(im,this.sent.image.get(id));
         if(!rect)rect={y:0,rows:im.h};
         // X_PIXELS: id, one rect (x, y, w, h), then that rect's rows. Header and
-        // pixels are written separately so the band is not copied again.
-        const stride=im.w*4,pixels=Buffer.from(im.data.buffer,im.data.byteOffset+rect.y*stride,rect.rows*stride);
+        // pixels are separate. Only cropped rows need repacking.
+        const pixels=pixelBand.pack(im,rect);
         const head=Buffer.alloc(8);head.writeUInt32LE(0x4d520004);head.writeUInt32LE(24+pixels.length,4);
-        this._write(Buffer.concat([head,ints([id,1,0,rect.y,im.w,rect.rows])]));this._write(pixels);
+        this._write(Buffer.concat([head,ints([id,1,rect.x||0,rect.y,rect.width||im.w,rect.rows])]));this._write(pixels);
         this.sent.image.set(id,im.ver);
     };
     RenderClient.prototype.frame=function(r){
